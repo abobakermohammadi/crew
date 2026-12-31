@@ -58,7 +58,7 @@ Run and pair:
 
 ## Windows 10 / 11
 
-Status: the Windows helper and screen capture helper have **not** been tested on a real PC yet.
+Status: early version. Installing, starting, finding accounts and stopping were tried on a real Windows 11 PC. Everything it needs is in the zip; Node.js and git are not needed first.
 
 What the agent does:
 1. Check Releases at `https://github.com/abobakermohammadi/crew/releases` for a release containing `Crew-Windows-full.zip` and its published SHA-256.
