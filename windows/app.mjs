@@ -27,6 +27,8 @@ export const assets = [
   'plugins.mjs',
   'accounts.mjs',
   'struggles.mjs',
+  'telegram.mjs',
+  'alfred-telegram.jpg',
   'alerts.mjs',
   'notes.mjs',
   'welcome.mjs',
@@ -49,6 +51,7 @@ const types = {
   mjs: 'text/javascript',
   json: 'application/json; charset=utf-8',
   png: 'image/png',
+  jpg: 'image/jpeg',
   ico: 'image/x-icon',
 };
 const reads = {
@@ -114,8 +117,8 @@ const writes = new Set([
   'welcome',
 ]);
 // Only for a server on this same PC: its tools, moving accounts out of Orca, and a proposal in a chat.
-const aloneReads = { setup: '', 'logins/adopt': '', 'plugins/proposals': '', 'pc/network': '', 'pc/clean': '', away: '', android: '', update: '' };
-const aloneWrites = new Set(['setup', 'logins/adopt', 'pc/network', 'pc/clean', 'pc/terminal', 'pc/chat', 'pc/away/open', 'android', 'share', 'update']);
+const aloneReads = { telegram: '', setup: '', 'logins/adopt': '', 'plugins/proposals': '', 'pc/network': '', 'pc/clean': '', away: '', android: '', update: '' };
+const aloneWrites = new Set(['telegram', 'setup', 'logins/adopt', 'pc/network', 'pc/clean', 'pc/terminal', 'pc/chat', 'pc/away/open', 'android', 'share', 'update']);
 export function routeFor(method, url, alone = false) {
   const [raw, ...rest] = url.split('?');
   if (!raw.startsWith('/v1/') || rest.length > 1) return;

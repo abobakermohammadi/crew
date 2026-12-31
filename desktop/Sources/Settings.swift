@@ -2,10 +2,10 @@ import SwiftUI
 
 /// The pages of the Settings window, in their groups.
 enum SettingsPage: String, CaseIterable, Identifiable {
-  case profile, accounts, usage, struggles, plugins, appearance, notifications, devices, mac, fromOthers, alfred, about
+  case profile, accounts, usage, struggles, plugins, appearance, notifications, devices, mac, fromOthers, alfred, telegram, about
   var id: String { rawValue }
   /// Plugins and From others get their entries only when available.
-  static let groups: [[SettingsPage]] = [[.profile, .accounts, .usage, .struggles], [.appearance, .notifications], [.devices, .mac], [.alfred, .about]]
+  static let groups: [[SettingsPage]] = [[.profile, .accounts, .usage, .struggles], [.appearance, .notifications], [.devices, .mac], [.alfred, .telegram, .about]]
   var title: String {
     switch self {
     case .mac: "This Mac"
@@ -27,6 +27,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .mac: "waveform.path.ecg"
     case .fromOthers: "tray.and.arrow.down"
     case .alfred: "cloud"
+    case .telegram: "paperplane"
     case .about: "info.circle"
     }
   }
@@ -44,6 +45,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .mac: "health heat memory storage apps clean"
     case .fromOthers: "pull requests contributions github pr others"
     case .alfred: "memory knows forget"
+    case .telegram: "telegram bot alfred botfather phone"
     case .about: "version licences"
     }
   }
@@ -146,6 +148,7 @@ struct SettingsWindow: View {
     case .devices: scrolled { DevicesPage() }
     case .fromOthers: scrolled { FromOthersPage() }
     case .alfred: scrolled { MemoryPage() }
+    case .telegram: scrolled { TelegramPage() }
     case .about: scrolled { AboutPage() }
     }
   }

@@ -105,18 +105,21 @@ test('a laptop without the lease never asks Telegram; 409 makes it wait', async 
   assert.deepEqual(waits, [60_000, 60_000]);
 });
 
-test('Telegram hears answers to its own messages, not the app chat', async () => {
+test('Telegram hears the shared app chat silently', async () => {
   const sent = [];
-  const updates = [{ update_id: 1, message: { message_id: 1, from: { id: 7 }, chat: { id: 7 }, text: 'help' } }];
+  const updates = [{ update_id: 1, message: { message_id: 1, from: { id: 7 }, chat: { id: 7, type: 'private' }, text: 'help' } }];
   const telegramFetch = async (url, init) => {
-    if (url.endsWith('/sendMessage')) sent.push(JSON.parse(init.body).text);
+    if (url.endsWith('/sendMessage')) sent.push(JSON.parse(init.body));
     if (url.endsWith('/getUpdates') && !updates.length) return new Promise((_, no) => init.signal.addEventListener('abort', () => no(new Error('stopped'))));
     return { json: async () => ({ ok: true, result: url.endsWith('/getUpdates') ? updates.splice(0) : {} }) };
   };
   const { c } = chief({ conf: config({ telegram: { token: 'T', ownerChatId: 7 } }), telegramFetch });
   while (!sent.length) await new Promise((r) => setTimeout(r, 10));
   await c.say('limits');
-  assert.equal(sent.length, 1);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.ok(sent.length >= 3);
+  assert.ok(sent.slice(1).every((m) => m.disable_notification));
+  assert.match(sent[1].text, /You, in Crew:/);
   c.close();
 });
 

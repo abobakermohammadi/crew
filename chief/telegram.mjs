@@ -4,10 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cut } from './util.mjs';
+import { html, parts } from './telegram-text.mjs';
 
 const MAX_FILE = 20 * 1024 * 1024; // Telegram's own limit for bots
 
 const LEASE = 6 * 60_000;
+/** The menu's commands, as the words Alfred knows already. */
+const SAY = { working: 'who is working?', chats: 'who is working?', agents: 'who is working?', brief: 'brief me', usage: 'usage', limits: 'usage', help: 'help' };
 
 /** `lease`: from sync, when two laptops share the bot: only the holder listens. */
 export function createTelegram({ config, chief, lease, fetchImpl = fetch, now = Date.now, pause }) {
@@ -31,11 +34,36 @@ export function createTelegram({ config, chief, lease, fetchImpl = fetch, now = 
     return data.result;
   };
 
-  const send = ({ text, actions }) => call('sendMessage', {
-    chat_id: owner,
-    text: cut(text, 4000),
-    ...(actions?.length ? { reply_markup: { inline_keyboard: actions.map((a) => [{ text: a.label, callback_data: a.id }]) } } : {}),
-  });
+  /** `silent`: shown in the chat without a sound (what was said on another device). */
+  async function send({ text, actions, silent = false }) {
+    const all = parts(text);
+    let last;
+    for (const [i, part] of all.entries()) {
+      const body = {
+        chat_id: owner,
+        disable_notification: silent || i > 0,
+        link_preview_options: { is_disabled: true },
+        ...(actions?.length && i === all.length - 1 ? { reply_markup: { inline_keyboard: actions.map((a) => [{ text: cut(a.label, 60), callback_data: a.id }]) } } : {}),
+      };
+      last = await call('sendMessage', { ...body, text: html(part), parse_mode: 'HTML' }).catch((e) => {
+        if (e.code !== 400) throw e;
+        return call('sendMessage', { ...body, text: part }); // Telegram did not like the markup: the plain words
+      });
+    }
+    return last;
+  }
+  /** What the owner said to Alfred on another device, so this chat is the same one. */
+  const mirror = (text) => send({ text: 'You, in Crew: ' + cut(text, 1500), silent: true });
+
+  /** "typing…" until the answer is there; a look (eyes) on the message when it takes longer. */
+  function busy(messageId, done) {
+    const ping = () => call('sendChatAction', { chat_id: owner, action: 'typing' }).catch(() => {});
+    ping();
+    const every = setInterval(ping, 4000), seen = setTimeout(() => call('setMessageReaction', { chat_id: owner, message_id: messageId, reaction: [{ type: 'emoji', emoji: '👀' }] }).catch(() => {}), 2000);
+    every.unref?.(), seen.unref?.();
+    const end = () => (clearInterval(every), clearTimeout(seen));
+    Promise.resolve(done).then(end, end);
+  }
 
   /** A file or picture, to the owner's chat and nowhere else. What may go is decided in files.mjs. */
   async function sendFile({ file, name, photo }) {
@@ -64,7 +92,7 @@ export function createTelegram({ config, chief, lease, fetchImpl = fetch, now = 
     const msg = update.message || q?.message;
     const from = q?.from || msg?.from;
     // Only the owner, only in their private chat. The locker's channel is ignored here.
-    if (!msg || String(from?.id) !== owner || String(msg.chat?.id) !== owner) return;
+    if (!msg || msg.chat?.type !== 'private' || from?.is_bot || String(from?.id) !== owner || String(msg.chat?.id) !== owner) return;
     if (q) {
       await call('answerCallbackQuery', { callback_query_id: q.id }).catch(() => {});
       return chief.actions.run(q.data, { via: 'telegram' });
@@ -82,7 +110,15 @@ export function createTelegram({ config, chief, lease, fetchImpl = fetch, now = 
       }
       return;
     }
-    if (msg.text) await chief.send({ text: msg.text, requestId: `tg-${update.update_id}-${msg.message_id}`, forwarded, via: 'telegram' });
+    const command = !forwarded && /^\/([a-z]+)(?:@\w+)?(?:\s|$)/i.exec(msg.text || '')?.[1]?.toLowerCase();
+    if (command === 'stop') {
+      await chief.stop();
+      return void (await send({ text: 'Stopped.' }));
+    }
+    if (command === 'start') return void (await send({ text: 'I am here. Ask me what is going on, or try /working.' }));
+    const text = (command && SAY[command]) || msg.text;
+    if (text) await chief.send({ text, requestId: `tg-${update.update_id}-${msg.message_id}`, forwarded, via: 'telegram' });
+    if (text) busy(msg.message_id, chief.idle?.());
   }
 
   async function poll() {
@@ -96,6 +132,7 @@ export function createTelegram({ config, chief, lease, fetchImpl = fetch, now = 
 
   return {
     send,
+    mirror,
     sendFile,
     poll,
     handle,

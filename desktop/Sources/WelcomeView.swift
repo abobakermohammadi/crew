@@ -354,6 +354,10 @@ private struct MacTopicPreview: View {
               .overlay(Capsule().strokeBorder(Theme.cardLine))
           }
         }
+      case "telegram":
+        Text("Alfred in Telegram").font(Dial.font(12)).foregroundStyle(Dial.ink)
+        plainRow("Your own bot", "Talk to Alfred")
+        plainRow("Computer", "Needs to be on")
       case "sharing":
         Text("Private notes & updates").font(Dial.font(12)).foregroundStyle(Dial.ink)
         plainRow("Struggles", "Secrets hidden locally")

@@ -11,6 +11,7 @@ import { welcome } from './welcome.mjs';
 import { phone, away, cleaning, clicks, fromOthers } from './pc.mjs';
 import { today, madeFiles, projectAccount } from './today.mjs';
 import { struggles as strugglesPage } from './struggles.mjs';
+import { telegram as telegramPage } from './telegram.mjs';
 import { settings, settingsPage, redraw, limitLine, bypass, MODES, setRepoOwner } from './settings.mjs';
 import { person, corner, tightest } from './corner.mjs';
 import { column, edge, NORMAL, clampWidth } from './cards.mjs';
@@ -316,7 +317,10 @@ const settingViews = {
     small('Licences of what Crew builds on are in the THIRD_PARTY files.'),
   ],
 };
-const needs = () => {
+const needs = (name) => {
+  if (name === 'Telegram') telegram.open();
+  else telegram.close();
+  if (name === null) return;
   d.limitsAt = lastHealth = 0;
   struggles.load().then(() => redraw(settingViews, needs));
   if (alone && !demo) {
@@ -326,6 +330,8 @@ const needs = () => {
 };
 const openSettings = (name) => settings(name, settingViews, needs);
 const io = { get: (name, q) => get(name, q), post: (name, body) => post(name, body), redraw: () => redraw(settingViews, needs) };
+const telegram = telegramPage({ ...io, visible: () => settingsPage() === 'Telegram' });
+settingViews.Telegram = () => telegram.page();
 settingViews.Plugins = plugins(io);
 settingViews.Alfred = memory({
   ...io,
@@ -1699,7 +1705,7 @@ let welcomeState = null;
 const doneW = () => { welcomeState = { ...welcomeState, status: 'done', seen: true }; save({ welcomed: true }); };
 function openWelcome({ replay = true } = {}) { go('welcome'); hello.start({ replay }); }
 async function dismissExisting() { doneW(); render(); if (!demo) await post('welcome', { do: 'dismiss', device: alone ? 'pc' : 'windows' }).catch(() => {}); }
-const WTARGETS = { rooms: ['go', 'rooms'], work: ['go', 'work'], accounts: ['set', 'Accounts'], plugins: ['set', 'Plugins'], devices: ['set', 'Devices'], struggles: ['set', 'Struggles'] };
+const WTARGETS = { rooms: ['go', 'rooms'], work: ['go', 'work'], accounts: ['set', 'Accounts'], plugins: ['set', 'Plugins'], devices: ['set', 'Devices'], telegram: ['set', 'Telegram'], struggles: ['set', 'Struggles'] };
 function openWelcomeTarget(t) { const x = WTARGETS[t]; return x?.[0] === 'set' ? openSettings(x[1]) : go(x?.[1] || 'new'); }
 const hello = welcome({
   get: (n, q) => get(n, q),

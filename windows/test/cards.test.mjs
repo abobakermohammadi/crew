@@ -17,5 +17,5 @@ test('card sizes, order and width; tightest limit; settings search', () => {
   assert.equal(tightest([{ windows: [{ used: 20 }, { used: 79 }] }], [{ windows: [{ used: 35 }] }]), 79);
   assert.equal(tightest([], undefined), null);
   assert.deepEqual(matching('login').flat(), ['Accounts']);
-  assert.equal(matching('').flat().length, 11);
+  assert.equal(matching('').flat().length, 12);
 });

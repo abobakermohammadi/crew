@@ -103,6 +103,7 @@ export async function createExtras({ ownApp, modules = {}, config, state, action
   const chiefThere = on.chief && (modules.chief !== undefined ? !!modules.chief : fs.existsSync(PARTS.chief.readme));
   const routes = {};
   let chief = null;
+  let manualTelegram = false;
   let projects = null;
   let timer = null;
   const mediaDone = new Map(); // requestId -> {at, promise}
@@ -157,6 +158,7 @@ export async function createExtras({ ownApp, modules = {}, config, state, action
       let settings = { env: config.env, configDir: config.dir };
       if (chiefModule.loadChiefConfig) {
         settings = chiefModule.loadChiefConfig(settings);
+        manualTelegram = !!settings.telegram;
         const order = settings.order.filter((n) => n !== MANUAL_ONLY);
         settings.order = order.length ? order : ['claude', 'codex'];
       }
@@ -331,6 +333,7 @@ export async function createExtras({ ownApp, modules = {}, config, state, action
 
   const face = {
     send: guarded((m) => chief.send(m)),
+    useTelegram: (telegram) => manualTelegram ? false : chief.useTelegram(telegram),
     chat: guarded(async q => {
       const out = await chief.chat(q);
       if (!pictureNotes.length) return out;
@@ -366,6 +369,7 @@ export async function createExtras({ ownApp, modules = {}, config, state, action
     get chief() {
       return chief && face;
     },
+    telegramHand: () => manualTelegram,
     onState: (snapshot) => chief && Promise.resolve().then(() => chief.onState?.(snapshot)).catch(() => {}),
     close() {
       closed = true;

@@ -155,13 +155,13 @@ test('telegram: only the owner, forwards are marked, the bot is off without a to
   const stub = { send: async (m) => got.push(['send', m.text, m.forwarded]), actions: { run: async (id) => got.push(['button', id]) } };
   const calls = [];
   const bot = createTelegram({ config: config({ telegram: { token: 'T', ownerChatId: 7 } }), chief: stub, fetchImpl: async (url, init) => (calls.push(url), { json: async () => ({ ok: true, result: [] }) }) });
-  const msg = (from, chat, extra) => ({ update_id: 1, message: { message_id: 1, from: { id: from }, chat: { id: chat }, text: 'tell dojo: hi', ...extra } });
+  const msg = (from, chat, extra) => ({ update_id: 1, message: { message_id: 1, from: { id: from }, chat: { id: chat, type: 'private' }, text: 'tell dojo: hi', ...extra } });
   await bot.handle(msg(8, 8));
   await bot.handle(msg(7, -100));
-  await bot.handle({ update_id: 2, callback_query: { id: 'q', from: { id: 8 }, data: 'b1', message: { chat: { id: 7 }, from: { id: 1 } } } });
+  await bot.handle({ update_id: 2, callback_query: { id: 'q', from: { id: 8 }, data: 'b1', message: { chat: { id: 7, type: 'private' }, from: { id: 1 } } } });
   assert.equal(got.length, 0);
   await bot.handle(msg(7, 7, { forward_origin: { type: 'user' } }));
   await bot.handle(msg(7, 7));
-  await bot.handle({ update_id: 3, callback_query: { id: 'q', from: { id: 7 }, data: 'b1', message: { chat: { id: 7 }, from: { id: 1 } } } });
+  await bot.handle({ update_id: 3, callback_query: { id: 'q', from: { id: 7 }, data: 'b1', message: { chat: { id: 7, type: 'private' }, from: { id: 1 } } } });
   assert.deepEqual(got, [['send', 'tell dojo: hi', true], ['send', 'tell dojo: hi', false], ['button', 'b1']]);
 });

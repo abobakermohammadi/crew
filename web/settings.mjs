@@ -2,9 +2,9 @@
 import { el, div, small, row, gap, button, modal, icon } from './ui.mjs';
 
 // In their groups, with the words that find them.
-const GROUPS = [['Profile', 'Accounts', 'Usage', 'Struggles', 'Plugins'], ['Appearance', 'Notifications'], ['Devices', 'This PC'], ['Alfred', 'About']];
-const ICONS = { Struggles: 'bell', Plugins: 'plug', Notifications: 'bell', Alfred: 'bot', Profile: 'face', Accounts: 'user', Usage: 'gauge', Appearance: 'moon', Devices: 'phone', 'This PC': 'pc', 'From others': 'folder', About: 'info' };
-const WORDS = { Struggles: 'problems wrong failures errors report send bug', Plugins: 'connectors skills connect', Notifications: 'notify alerts', Alfred: 'memory knows forget', Profile: 'name you', Accounts: 'codex claude sign in login', Usage: 'limits reset week hours', Appearance: 'zoom size look sidebar cards', Devices: 'iphone watch mac pair connect away home tailscale android github share send', 'This PC': 'windows health memory storage apps', 'From others': 'pull requests contributions github pr others', About: 'version licences' };
+const GROUPS = [['Profile', 'Accounts', 'Usage', 'Struggles', 'Plugins'], ['Appearance', 'Notifications'], ['Devices', 'This PC'], ['Alfred', 'Telegram', 'About']];
+const ICONS = { Struggles: 'bell', Plugins: 'plug', Notifications: 'bell', Alfred: 'bot', Telegram: 'phone', Profile: 'face', Accounts: 'user', Usage: 'gauge', Appearance: 'moon', Devices: 'phone', 'This PC': 'pc', 'From others': 'folder', About: 'info' };
+const WORDS = { Struggles: 'problems wrong failures errors report send bug', Plugins: 'connectors skills connect', Notifications: 'notify alerts', Alfred: 'memory knows forget', Telegram: 'telegram bot alfred botfather phone', Profile: 'name you', Accounts: 'codex claude sign in login', Usage: 'limits reset week hours', Appearance: 'zoom size look sidebar cards', Devices: 'iphone watch mac pair connect away home tailscale android github share send', 'This PC': 'windows health memory storage apps', 'From others': 'pull requests contributions github pr others', About: 'version licences' };
 let repoOwner = false;
 export const setRepoOwner = (value) => (repoOwner = !!value);
 export const matching = (query, { owner = repoOwner } = {}) => {
@@ -18,6 +18,7 @@ export const bypass = (mode) => 'Bypass permissions?\n' + (mode?.says || 'This t
 let box, body, list, page, search;
 /** `views[name]()` draws one page; `opened(name)` lets the app read what the page needs. */
 export function settings(name, views, opened) {
+  if (page !== name && body?.contains(document.activeElement)) document.activeElement.blur();
   page = name;
   if (!box?.isConnected || !box.open) {
     list = div('pageList');
@@ -33,6 +34,7 @@ export function settings(name, views, opened) {
     };
     box = modal('Settings', div('settingsSplit', div('pages', search, list), body));
     box.classList.add('settings');
+    box.addEventListener('close', () => opened(null));
   }
   redraw(views, opened);
   opened(page);

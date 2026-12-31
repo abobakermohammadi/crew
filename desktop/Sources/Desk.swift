@@ -567,6 +567,7 @@ enum Panel: Equatable {
       case "accounts": settings = .accounts
       case "plugins": settings = .plugins
       case "devices": settings = .devices
+      case "telegram": settings = .telegram
       case "struggles": settings = .struggles
       default: fresh()
       }

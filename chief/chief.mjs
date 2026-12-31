@@ -83,8 +83,8 @@ export function createChief(deps = {}) {
     // `silent`: it waits in the chat and nothing is pushed to the phone (the night review, the morning card).
     for (const hear of listeners) hear({ text: row.text, actions });
     if (!extra.silent) {
-      // Telegram hears what it asked for, and what Chief says first. Chatting in the app does not buzz it.
-      if (bot && (via === 'telegram' || (extra.proactive && bot.holding()))) bot.send({ text: row.text, actions }).catch(() => {});
+      // One chat everywhere: Telegram gets every answer, without a sound when it was asked in the app.
+      if (bot && (via === 'telegram' || bot.holding())) bot.send({ text: row.text, actions, silent: via !== 'telegram' && !extra.proactive }).catch(() => {});
     }
     return row;
   }
@@ -302,6 +302,7 @@ export function createChief(deps = {}) {
     else {
       const hidden = memory.blocked(text) || /^forget\s/i.test(text);
       conversation.add('owner', hidden ? '[hidden]' : text, { typed: !hidden && !voice && !memory.paused() });
+      if (bot && via !== 'telegram' && !hidden && bot.holding()) bot.mirror(text).catch(() => {});
     }
     if (reasonFor && !job && !voice) {
       reasonFor = null;
@@ -576,10 +577,12 @@ export function createChief(deps = {}) {
       index.close();
     },
   };
-  // The bot listens from here once chief.json has its token (deps.telegram === false turns that off).
-  if (config.telegram && deps.telegram !== false) {
-    bot = createTelegram({ config, chief, now, fetchImpl: deps.telegramFetch, lease: sync ? (name, ms) => sync.lease(name, ms) : null });
-    bot.start();
-  }
+  /** The bot from Settings > Telegram, or none. chief.json's own entry still works (deps.telegram === false turns it off). */
+  chief.useTelegram = (telegram) => {
+    bot?.stop();
+    bot = telegram && !closed ? createTelegram({ config: { telegram }, chief, now, fetchImpl: deps.telegramFetch, lease: sync ? (name, ms) => sync.lease(name, ms) : null }) : null;
+    bot?.start();
+  };
+  if (config.telegram && deps.telegram !== false) chief.useTelegram(config.telegram);
   return chief;
 }

@@ -11,7 +11,7 @@ const HELLO_JSON = path.resolve(import.meta.dirname, '..', '..', 'web', 'hello.j
 
 test('hello.json: one topics list per device, never promises rooms or browser on pc, no unfinished names', () => {
   const data = JSON.parse(fs.readFileSync(HELLO_JSON, 'utf8'));
-  const expectedIds = ['chats', 'rooms', 'safety', 'accounts', 'connectors', 'devices', 'sharing', 'limits'];
+  const expectedIds = ['chats', 'rooms', 'safety', 'accounts', 'connectors', 'devices', 'telegram', 'sharing', 'limits'];
   assert.deepEqual(data.topics.map((t) => t.id), expectedIds);
 
   for (const device of ['mac', 'windows', 'pc', 'iphone', 'mini']) {
@@ -46,10 +46,16 @@ test('hello.json: one topics list per device, never promises rooms or browser on
   assert.equal(miniTopics.some((t) => t.id === 'sharing'), false);
   assert.equal(miniTopics.some((t) => t.id === 'rooms'), true);
 
-  // Mac includes browser mention in chats and all 8 topics.
+  // Mac includes browser mention in chats and all 9 topics.
   const macTopics = topicsFor(data, 'mac');
-  assert.equal(macTopics.length, 8);
+  assert.equal(macTopics.length, 9);
   assert.match(macTopics.find((t) => t.id === 'chats').sentences.join(' '), /browser/i);
+  for (const device of ['mac', 'windows', 'pc']) {
+    const topic = topicsFor(data, device).find((t) => t.id === 'telegram');
+    assert.equal(topic?.target, 'telegram');
+    assert.equal(topic?.showLabel, 'Show me');
+  }
+  assert.equal(topicsFor(data, 'iphone').some((t) => t.id === 'telegram'), false);
 });
 
 test('summarizeTools reports real computer state plainly', () => {
@@ -128,7 +134,7 @@ test('seen once per person across devices, skip works, replay does not duplicate
   assert.equal(first.status, 200);
   assert.equal(first.body.status, 'welcome');
   assert.equal(first.body.toolsSummary, 'I found Codex and Claude. Antigravity is missing, want it?');
-  assert.equal(first.body.topics.length, 8);
+  assert.equal(first.body.topics.length, 9);
 
   // Save optional name and complete welcome.
   const named = await w.call('POST', '/v1/welcome', { body: { do: 'name', name: 'Sam\n' } });

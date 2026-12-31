@@ -70,6 +70,7 @@ const p = {
   accounts: () => { const s = (accounts.length ? accounts : tools).slice(0, 2); return rows('Accounts & limits', s.length ? s.map((a) => [a.tool || a.id, a.label || a.name || a.id, a.windows?.[0] ? `${Math.round(a.windows[0].used)}%` : 'Ready']) : [['codex', 'Codex', '5h · 27%'], ['claude', 'Claude', '5h · 66%']], 1); },
   connectors: () => chips('Shared across agents', plugins.length ? plugins.slice(0, 4).map((x) => x.name) : ['GitHub', 'Notion', 'Linear', 'Slack']),
   devices: () => chips('Your devices', machines.length ? machines.map((m) => m.name) : [alone ? 'This PC' : 'MacBook', 'iPhone', 'Watch', 'Tailscale']),
+  telegram: () => rows('Alfred in Telegram', [['Your own bot', 'Talk to Alfred'], ['Computer', 'Needs to be on']]),
   sharing: () => rows('Private notes & updates', [['Struggles', 'Secrets hidden locally'], ['Updates', 'GitHub Releases on request']]),
 };
 return p[topic.preview] ? p[topic.preview]() : rows('Boundaries', [['Passwords & logins', 'Never read or stored'], ['Missing tools', 'Never guessed']]);

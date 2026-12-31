@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { identity, shortCode, usable } from './screen-seal.mjs';
 import { pipeName, stopRunning } from './instance.mjs';
-import { PROJECTS, SHARED } from './bundle.mjs';
+import { PROJECTS, SHARED, QR_FILES } from './bundle.mjs';
 import { crewDir, loadConfig, parsePairing, saveConfig } from './config.mjs';
 import { dpapi, ownerPair, ownerConfig, windowsPair } from './protect.mjs';
 import { assets, webRoot } from './app.mjs';
@@ -21,7 +21,7 @@ import { createClient } from './net.mjs';
 
 export const FILES = ['test/first-start.mjs', 'app.mjs', 'protect.mjs', 'icon.mjs', 'Crew.ico', ...assets.map(f => 'web/' + f), 'alone.mjs', 'tray.mjs', 'tray.ps1', 'bundle.mjs', 'collect.mjs', 'config.mjs', 'health.mjs', 'helper.mjs', 'install.mjs', 'leads.mjs', 'log.mjs', 'net.mjs', 'processes.mjs', 'send.mjs',
   'instance.mjs', 'update-runner.mjs', 'pack.mjs', 'screen-input.mjs', 'screen-seal.mjs', 'screen.mjs', 'CrewScreen.cs', 'Install Crew.cmd', 'Uninstall Crew.cmd', 'Forget Crew Viewers.cmd', 'README.md', 'setup.ps1', 'uninstall.ps1',
-  ...[...SHARED, 'processes.mjs', 'browser/bridge.mjs'].map((f) => `lib/${f}`), ...PROJECTS.map((f) => `lib/projects/${f}`)];
+  ...[...SHARED, ...QR_FILES, 'processes.mjs', 'browser/bridge.mjs'].map((f) => `lib/${f}`), ...PROJECTS.map((f) => `lib/projects/${f}`)];
 const MB = 1024 ** 2;
 const SPARE = 300 * MB;
 const RUNTIME = ['alone.json', 'runtime/node.exe', 'runtime/LICENSE', 'app.dat', 'app.dat.tmp', 'config.json.tmp', 'view.json', 'Open.vbs', 'CrewScreen.exe', 'connected.pid', 'config.json', 'crew.log', 'helper.log', 'helper.log.old', 'helper.pid', 'helper.sock', 'projects/machine.json', 'projects/resume.json', 'projects/worktrees.json'];
@@ -84,7 +84,7 @@ export function copyServer(from, to) {
   const web = path.join(root, 'web');
   if (fs.existsSync(path.join(web, 'mini.html'))) {
     fs.mkdirSync(path.join(to, 'server', 'web'), { recursive: true });
-    for (const f of fs.readdirSync(web)) if (/\.(mjs|css|html|png|json)$/.test(f)) fs.copyFileSync(path.join(web, f), path.join(to, 'server', 'web', f));
+    for (const f of fs.readdirSync(web)) if (/\.(mjs|css|html|png|jpg|json)$/.test(f)) fs.copyFileSync(path.join(web, f), path.join(to, 'server', 'web', f));
   }
   // "Make the Android app" copies this whole folder.
   const kit = path.join(root, 'android-kit');
@@ -122,7 +122,21 @@ export function removeFiles(dir, startup) {
   // The usage counts: one small file per day, made by the helper.
   const stats = path.join(dir, 'stats');
   for (const f of fs.existsSync(stats) ? fs.readdirSync(stats) : []) if (/^(day-.*|files)\.json(\.tmp)?$/.test(f)) fs.rmSync(path.join(stats, f), { force: true });
-  for (const d of [path.join(dir, 'test'), path.join(dir, 'web'), path.join(dir, 'lib', 'projects'), path.join(dir, 'lib', 'browser'), path.join(dir, 'lib'), path.join(dir, 'projects'), path.join(dir, 'runtime'), stats, dir]) {
+  for (const d of [
+    path.join(dir, 'test'),
+    path.join(dir, 'web'),
+    path.join(dir, 'lib', 'projects'),
+    path.join(dir, 'lib', 'browser'),
+    path.join(dir, 'lib', 'vendor', 'qrcode-terminal', 'vendor', 'QRCode'),
+    path.join(dir, 'lib', 'vendor', 'qrcode-terminal', 'vendor'),
+    path.join(dir, 'lib', 'vendor', 'qrcode-terminal'),
+    path.join(dir, 'lib', 'vendor'),
+    path.join(dir, 'lib'),
+    path.join(dir, 'projects'),
+    path.join(dir, 'runtime'),
+    stats,
+    dir,
+  ]) {
     try {
       fs.rmdirSync(d);
     } catch {}

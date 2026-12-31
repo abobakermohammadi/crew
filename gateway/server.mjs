@@ -37,6 +37,8 @@ import { createTeams } from './teams.mjs';
 import { baseName, tidier, mask } from './text.mjs';
 import { createThinking } from './thinking.mjs';
 import { createStruggles, attach as attachStruggles } from './struggles.mjs';
+import { createTelegramSetup } from './telegram.mjs';
+import { telegramVault } from './telegram-vault.mjs';
 import { checkTailscaleServe, createTelegramSessions, hasTokenInQuery, isPairedPhoneRoute, isProxiedRequest, miniAppHeaders, resolveMiniStatic } from './telegram-session.mjs';
 
 const MAX_JSON = 128 * 1024;
@@ -236,7 +238,8 @@ export async function start(env = process.env, opts = {}) {
   const thinking = createThinking({ state, actions, chat, brain, tidy, tmpDir: opts.tmpDir, handoffTimeout: opts.handoffTimeout });
   const check = guard(config.token, opts.rate);
   const tgSessions = createTelegramSessions(opts.telegramSessions);
-  const tgConfig = () => (typeof opts.telegram === 'function' ? opts.telegram() : opts.telegram) || null;
+  let telegram;
+  const tgConfig = () => (typeof opts.telegram === 'function' ? opts.telegram() : opts.telegram) || telegram?.secret() || null;
   const isLocalDirect = (req) => !req.tgSession && !isProxiedRequest(req) && onThisMac(req);
   const authorize = (req) => {
     if (req.tgSession) return true;
@@ -275,6 +278,15 @@ export async function start(env = process.env, opts = {}) {
     limits: () => readLimits(), health: async () => (await mac()).get(),
     modules: opts.modules, projectsOptions: { live: phone }, ...opts.extras,
   });
+  const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
+  telegram = createTelegramSetup({
+    dir: config.dir,
+    vault: opts.telegramVault || telegramVault(config.dir),
+    picture: path.join(webDir, 'alfred-telegram.jpg'),
+    use: async (t) => { await extras.wake(); return extras.chief?.useTelegram?.(t); },
+    ...(opts.telegramSetup || {}),
+  });
+  await telegram.start();
 
   // Loaded when first asked, so it costs nothing at rest.
   let limits;
@@ -491,6 +503,17 @@ export async function start(env = process.env, opts = {}) {
       else throw new Failure(400, 'Add, remove, sent, later or clear.');
       return struggles.view();
     },
+    'GET /v1/telegram': async (req) => {
+      ownApp(req);
+      await extras.wake();
+      return extras.telegramHand() ? { step: 'hand', message: 'Connected by hand' } : telegram.view();
+    },
+    'POST /v1/telegram': async (req) => {
+      ownApp(req);
+      await extras.wake();
+      if (extras.telegramHand()) throw new Failure(409, 'Connected by hand. Change chief.json to manage this connection.');
+      return telegram.change(await json(req, 4096));
+    },
     'GET /v1/stats': async (req, q) => {
       // Loaded and counted only when someone opens the card.
       stats ??= import('./stats.mjs').then((m) => m.createStats({ home: config.home, dir: config.dir, env, machineName: tmpName, machines: remotes.usage, accountRoots: accountHomes.roots, ...opts.stats }));
@@ -634,7 +657,7 @@ export async function start(env = process.env, opts = {}) {
     },
   };
 
-  const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
+  // webDir is resolved alongside the Telegram setup above.
   let browser; // Crew Browser
   server = https.createServer({ ...config.tls, minVersion: 'TLSv1.2' }, async (req, res) => {
     const gone = new AbortController();
@@ -727,6 +750,7 @@ export async function start(env = process.env, opts = {}) {
   });
 
   const close = () => {
+    telegram.close();
     struggles.gatewayClose();
     const stopping = browser?.close(); // Crew Browser
     state.close();

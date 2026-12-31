@@ -97,6 +97,7 @@ export const ALLOWED_BINARY_PATTERNS = [
   /^apple\/Phone\/Assets\.xcassets\/.+\.png$/,
   /^apple\/Watch\/Assets\.xcassets\/.+\.png$/,
   /^web\/(Body|EyeL|EyeR)\.png$/,
+  /^web\/alfred-telegram\.jpg$/,
   /^windows\/Crew\.ico$/,
 ];
 

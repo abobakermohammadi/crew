@@ -25,7 +25,7 @@ export const MAX_MANIFEST_BYTES = 64 * 1024;
 export const MAX_SIG_BYTES = 4096;
 export const MAX_DOWNLOAD_BYTES = 250 * 1024 * 1024;
 export const MAX_REDIRECTS = 5;
-export const CURRENT_VERSION = '0.1.1';
+export const CURRENT_VERSION = '0.1.2';
 
 // Owner pastes the Ed25519 SPKI public key (base64) printed by `node tools/release.mjs --init-key`.
 // The private key lives only in the owner's macOS Keychain, never in this repository.

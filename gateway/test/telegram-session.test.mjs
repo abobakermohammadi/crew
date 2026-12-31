@@ -282,6 +282,8 @@ test('gateway integration: initData exchange, paired-phone ceiling, no token in 
 
   // Forbidden ownApp / agent / machine / screen routes are ALL refused even over 127.0.0.1!
   for (const [method, p] of [
+    ['GET', '/v1/telegram'],
+    ['POST', '/v1/telegram'],
     ['GET', '/v1/struggles'],
     ['POST', '/v1/struggles'],
     ['POST', '/v1/rooms/0123456789/plan'],

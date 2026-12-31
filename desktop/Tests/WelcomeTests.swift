@@ -20,7 +20,7 @@ final class WelcomeTests: XCTestCase {
     let iphone = try XCTUnwrap(WelcomeRule.decodeTopicsJSON(data, device: "iphone"))
     let mini = try XCTUnwrap(WelcomeRule.decodeTopicsJSON(data, device: "mini"))
 
-    XCTAssertEqual(mac.topics.map(\.id), ["chats", "rooms", "safety", "accounts", "connectors", "devices", "sharing", "limits"])
+    XCTAssertEqual(mac.topics.map(\.id), ["chats", "rooms", "safety", "accounts", "connectors", "devices", "telegram", "sharing", "limits"])
     XCTAssertTrue(win.topics.contains { $0.id == "rooms" })
     XCTAssertTrue(iphone.topics.contains { $0.id == "rooms" })
     XCTAssertFalse(pc.topics.contains { $0.id == "rooms" })
