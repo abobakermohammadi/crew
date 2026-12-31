@@ -25,7 +25,7 @@ export const MAX_MANIFEST_BYTES = 64 * 1024;
 export const MAX_SIG_BYTES = 4096;
 export const MAX_DOWNLOAD_BYTES = 250 * 1024 * 1024;
 export const MAX_REDIRECTS = 5;
-export const CURRENT_VERSION = '0.1.2';
+export const CURRENT_VERSION = '0.1.3';
 
 // Owner pastes the Ed25519 SPKI public key (base64) printed by `node tools/release.mjs --init-key`.
 // The private key lives only in the owner's macOS Keychain, never in this repository.
@@ -329,6 +329,7 @@ export function createUpdater({
   publicKey = UPDATE_PUBLIC_KEY,
   repo = UPDATE_REPO,
   apiUrl = UPDATE_API_URL,
+  latestUrl = `https://github.com/${repo}/releases/latest/download/`,
   allowedHosts = ALLOWED_GITHUB_HOSTS,
   allowHttp = false,
   downloadPrefix = `/${repo}/releases/download/`,
@@ -401,15 +402,21 @@ export function createUpdater({
     state.status = 'checking';
     state.error = '';
     state.message = '';
+    let release, direct = false;
+    // GitHub's list may be asked 60 times an hour from one connection, by all programs together. When that is used up,
+    // the fixed address of the newest release says the same; what comes from it is checked by its signature all the same.
     const res = await fetchWithSafeRedirects(apiUrl, {
       allowedHosts,
       allowHttp,
       accept: 'application/vnd.github+json',
       maxBytes: 256 * 1024,
       timeoutMs,
+    }).catch((e) => {
+      if (!/\(error (403|429)\)/.test(e?.message || '')) throw e;
+      direct = true;
+      release = { assets: [MANIFEST_NAME, SIGNATURE_NAME].map((name) => ({ name, browser_download_url: `${latestUrl}${name}` })) };
     });
-    let release;
-    try {
+    if (!release) try {
       release = JSON.parse(res.data.toString('utf8'));
     } catch {
       throw new Failure(409, 'Could not read the release list from GitHub. Nothing was installed.');
@@ -432,15 +439,16 @@ export function createUpdater({
     if (!manifestAsset?.browser_download_url || !sigAsset?.browser_download_url) {
       throw new Failure(409, 'This release is missing its signed manifest. Nothing was installed.');
     }
+    const listPrefix = direct ? new URL(latestUrl).pathname : downloadPrefix;
     const manifestUrl = assertAllowedUrl(manifestAsset.browser_download_url, {
       allowedHosts,
       allowHttp,
-      requirePathPrefix: downloadPrefix,
+      requirePathPrefix: listPrefix,
     });
     const sigUrl = assertAllowedUrl(sigAsset.browser_download_url, {
       allowedHosts,
       allowHttp,
-      requirePathPrefix: downloadPrefix,
+      requirePathPrefix: listPrefix,
     });
     const [manifestRes, sigRes] = await Promise.all([
       fetchWithSafeRedirects(manifestUrl.href, { allowedHosts, allowHttp, maxBytes: MAX_MANIFEST_BYTES, timeoutMs }),
@@ -451,6 +459,8 @@ export function createUpdater({
       currentVersion,
       expectedRepo: repo,
     });
+    // The signed manifest names the release; the big file comes from exactly that one, never from "latest".
+    if (direct) assets.push({ name: WINDOWS_ZIP_NAME, browser_download_url: `${new URL(latestUrl).origin}${downloadPrefix}${verified.tag}/${WINDOWS_ZIP_NAME}` });
     const zipAsset = assets.find((a) => a && a.name === WINDOWS_ZIP_NAME);
     const zipEntry = verified.files.find((f) => f.name === WINDOWS_ZIP_NAME);
     let zipUrl = '';
@@ -480,6 +490,12 @@ export function createUpdater({
     if (checking) return checking;
     checking = runCheck().catch((e) => {
       const msg = e instanceof Failure ? e.message : 'Could not check for updates right now.';
+      // The signature was right and it is not newer: this is the newest one, not a fault.
+      if (/^Update stopped: version \S+ is not newer/.test(msg)) {
+        Object.assign(state, { available: null, checkedAt: now(), status: 'up_to_date', error: '', message: 'You have the latest version.' });
+        writeSaved();
+        return status();
+      }
       // An older/equal version reported by /releases/latest means nothing newer is published when signature is valid,
       // but if an attacker sends an older version manifest we surface the refusal clearly.
       state.status = 'error';

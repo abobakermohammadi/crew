@@ -33,7 +33,31 @@ const model = (id, name, efforts = [], effort, isDefault = false) => {
 
 // Claude Code has no list command; these are the aliases and levels its own --help names.
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const CLAUDE_MODELS = ['opus', 'sonnet', 'haiku', 'fable'].map((id, i) => model(id, id[0].toUpperCase() + id.slice(1), CLAUDE_EFFORTS, undefined, i === 0));
+// The alias always means the newest one; the number is the newest known when this Crew was made.
+const CLAUDE_NOW = { opus: 'Opus 5.6', sonnet: 'Sonnet 5.6', haiku: 'Haiku 5.5', fable: 'Fable 5.2' };
+const CLAUDE_MODELS = Object.entries(CLAUDE_NOW).map(([id, name], i) => model(id, name, CLAUDE_EFFORTS, undefined, i === 0));
+
+const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
+/**
+ * Antigravity lists every effort as a model of its own ("gemini-4-neon-high", "Gemini Neon (High)"). Here it is one
+ * model with efforts, as everywhere else; `variants` keeps the real ids for the launch. The first one listed is its own choice.
+ */
+export function byEffort(rows) {
+  const out = [];
+  for (const [id, name] of rows) {
+    const m = /^(.+)-(low|medium|high|xhigh|max)$/.exec(id), label = /^(.*\S)\s*\((\w+)\)$/.exec(name || '');
+    if (!m || label?.[2].toLowerCase() !== m[2]) {
+      out.push(model(id, name));
+      continue;
+    }
+    model(id, name); // a running chat still shows its full name
+    let group = out.find((x) => x.variants && x.id === m[1]);
+    if (!group) out.push((group = { ...model(m[1], label[1]), effort: m[2], variants: {} }));
+    group.variants[m[2]] = id;
+    group.efforts = LEVELS.filter((l) => group.variants[l]);
+  }
+  return out.map((m, i) => ({ ...m, isDefault: i === 0 }));
+}
 
 /** `opencode models --verbose`: "provider/model" lines, each followed by its JSON. */
 export function openCodeModels(text) {
@@ -74,8 +98,7 @@ async function fromCli(id, cli, env) {
     return { signedIn: r.ok && models.length > 0, models };
   }
   const r = await run(['models']);
-  // Here the effort is part of the model id, so there is no separate effort.
-  const models = r.stdout.split('\n').map((l) => l.split('\t')).filter((c) => c.length > 1 && ID.test(c[0])).map((c, i) => model(c[0], c[1], [], undefined, i === 0));
+  const models = byEffort(r.stdout.split('\n').map((l) => l.trim().split('\t')).filter((c) => c.length > 1 && ID.test(c[0])));
   return { signedIn: r.ok && models.length > 0, models };
 }
 
@@ -181,13 +204,18 @@ export function pick(all, { harness, model: wanted, effort }) {
   const h = all.find((x) => x.id === harness);
   if (!h) return { why: 'There is no such harness.' };
   if (!h.ready) return { why: h.why || `${h.name} is not ready here.` };
-  let m = wanted === undefined ? null : h.models.find((x) => x.id === wanted);
+  let m = wanted === undefined ? null : h.models.find((x) => x.id === wanted) || h.models.find((x) => x.variants && Object.values(x.variants).includes(wanted));
   if (wanted !== undefined && !m) return { why: `${h.name} does not offer that model here.` };
+  if (m?.variants) {
+    // The real id holds the effort: an old choice ("gemini-4-neon-low") keeps its own unless another one is asked for.
+    if (effort !== undefined && !Object.hasOwn(m.variants, effort)) return { why: 'That model does not offer that effort.' };
+    return { model: effort !== undefined ? m.variants[effort] : wanted === m.id ? m.variants[m.effort] : wanted };
+  }
   if (effort === undefined) return m ? { model: m.id } : {};
   // An effort needs a model: the default one that has it.
   m ??= h.models.find((x) => x.isDefault && x.efforts.includes(effort)) || h.models.find((x) => x.efforts.includes(effort));
   if (!m?.efforts.includes(effort)) return { why: 'That model does not offer that effort.' };
-  return { model: m.id, effort };
+  return m.variants ? { model: m.variants[effort] } : { model: m.id, effort };
 }
 
 const ALIAS = /^(opus|sonnet|haiku|fable)$/;
@@ -199,6 +227,8 @@ const family = (a, b) => ALIAS.test(a) && b.split('-').includes(a);
  */
 export function carry(all, harness, { model: wanted, effort } = {}) {
   const models = all.find((h) => h.id === harness)?.models || [];
+  const real = wanted && models.find((x) => x.variants && Object.values(x.variants).includes(wanted));
+  if (real) return { model: wanted, missing: [] };
   const m = wanted && (models.find((x) => x.id === wanted) || models.find((x) => family(x.id, wanted) || family(wanted, x.id)));
   const out = { ...(m ? { model: m.id } : {}), missing: [] };
   if (wanted && !m) out.missing.push('model');

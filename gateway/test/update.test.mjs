@@ -528,3 +528,26 @@ test('Windows rejects altered cached package details before downloading', async 
   const updater = createUpdater({ configDir, env: {}, platform: 'win32', currentVersion: '0.1.0', publicKey: kp.publicKeyB64 });
   await assert.rejects(updater.apply(), /verified Windows package/);
 });
+
+test('GitHub’s list is used up: the fixed address answers, still signed, and the newest version is no fault', async (t) => {
+  const cfg = makeTemp(), kp = makeKeyPair(), bundle = signedBundle(kp);
+  let status = 403;
+  const fake = await startFakeServer((req, res) => {
+    if (req.url === '/api') return res.writeHead(status).end('{}');
+    if (req.url === `/fixed/latest/${MANIFEST_NAME}`) return res.writeHead(200).end(bundle.manifestBytes);
+    if (req.url === `/fixed/latest/${SIGNATURE_NAME}`) return res.writeHead(200).end(bundle.sigB64);
+    res.writeHead(404).end();
+  });
+  t.after(async () => (await fake.close(), fs.rmSync(cfg, { recursive: true, force: true })));
+  const make = (currentVersion, publicKey = kp.publicKeyB64) => createUpdater({
+    currentVersion, publicKey, platform: 'win32', apiUrl: `${fake.base}/api`, latestUrl: `${fake.base}/fixed/latest/`,
+    downloadPrefix: '/files/', allowedHosts: new Set(['127.0.0.1']), allowHttp: true,
+  });
+  const found = await make('0.1.0').check({ force: true });
+  assert.equal(found.available.version, '0.2.0');
+  const same = await make('0.2.0').check({ force: true });
+  assert.deepEqual([same.status, same.available, same.error, same.message], ['up_to_date', null, '', 'You have the latest version.']);
+  await assert.rejects(make('0.1.0', makeKeyPair().publicKeyB64).check({ force: true }), /signature/);
+  status = 500; // another fault stays a fault
+  await assert.rejects(make('0.1.0').check({ force: true }), /error 500/);
+});

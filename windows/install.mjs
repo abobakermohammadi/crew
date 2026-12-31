@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { identity, shortCode, usable } from './screen-seal.mjs';
 import { pipeName, stopRunning } from './instance.mjs';
-import { PROJECTS, SHARED, QR_FILES } from './bundle.mjs';
+import { PROJECTS, SHARED } from './bundle.mjs';
 import { crewDir, loadConfig, parsePairing, saveConfig } from './config.mjs';
 import { dpapi, ownerPair, ownerConfig, windowsPair } from './protect.mjs';
 import { assets, webRoot } from './app.mjs';
@@ -21,7 +21,7 @@ import { createClient } from './net.mjs';
 
 export const FILES = ['test/first-start.mjs', 'app.mjs', 'protect.mjs', 'icon.mjs', 'Crew.ico', ...assets.map(f => 'web/' + f), 'alone.mjs', 'tray.mjs', 'tray.ps1', 'bundle.mjs', 'collect.mjs', 'config.mjs', 'health.mjs', 'helper.mjs', 'install.mjs', 'leads.mjs', 'log.mjs', 'net.mjs', 'processes.mjs', 'send.mjs',
   'instance.mjs', 'update-runner.mjs', 'pack.mjs', 'screen-input.mjs', 'screen-seal.mjs', 'screen.mjs', 'CrewScreen.cs', 'Install Crew.cmd', 'Uninstall Crew.cmd', 'Forget Crew Viewers.cmd', 'README.md', 'setup.ps1', 'uninstall.ps1',
-  ...[...SHARED, ...QR_FILES, 'processes.mjs', 'browser/bridge.mjs'].map((f) => `lib/${f}`), ...PROJECTS.map((f) => `lib/projects/${f}`)];
+  ...[...SHARED, 'processes.mjs', 'browser/bridge.mjs'].map((f) => `lib/${f}`), ...PROJECTS.map((f) => `lib/projects/${f}`)];
 const MB = 1024 ** 2;
 const SPARE = 300 * MB;
 const RUNTIME = ['alone.json', 'runtime/node.exe', 'runtime/LICENSE', 'app.dat', 'app.dat.tmp', 'config.json.tmp', 'view.json', 'Open.vbs', 'CrewScreen.exe', 'connected.pid', 'config.json', 'crew.log', 'helper.log', 'helper.log.old', 'helper.pid', 'helper.sock', 'projects/machine.json', 'projects/resume.json', 'projects/worktrees.json'];
@@ -110,11 +110,13 @@ export function roomFor(from, to, alone, free = (p) => {
 }
 
 /** Removes only what we put there, then the folders if they ended up empty. */
+/** Files 0.1.2 brought and nothing uses any more: only taken away. */
+const RETIRED = ['telegram.mjs', 'telegram-vault.mjs', ...['index.js', 'QR8bitByte.js', 'QRBitBuffer.js', 'QRErrorCorrectLevel.js', 'QRMaskPattern.js', 'QRMath.js', 'QRMode.js', 'QRPolynomial.js', 'QRRSBlock.js', 'QRUtil.js'].map((f) => `vendor/qrcode-terminal/vendor/QRCode/${f}`)].map((f) => `lib/${f}`);
 export function removeFiles(dir, startup) {
   fs.rmSync(startup, { force: true });
   // Code only: the accounts and chats in data/ stay.
   fs.rmSync(path.join(dir, 'server'), { recursive: true, force: true });
-  for (const f of [...FILES, ...RUNTIME]) {
+  for (const f of [...FILES, ...RETIRED, ...RUNTIME]) {
     try {
       fs.rmSync(path.join(dir, f), { force: true });
     } catch {} // the Node that is running this cannot take itself away
