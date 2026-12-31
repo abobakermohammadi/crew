@@ -6,6 +6,8 @@ struct ModelPopup: View {
   let picker: PickerModel
   /// Set where a Codex account can be chosen (an empty chat).
   var account: Binding<String?>? = nil
+  var chatAccount: Agent? = nil
+  @State private var chatChoice: String? = nil
   @State private var tool = ""
   @State private var search = ""
   @FocusState private var typing: Bool
@@ -51,17 +53,29 @@ struct ModelPopup: View {
         }.font(.ui(size: 11)).padding(.horizontal, 14).padding(.top, 10)
         EffortSlider(picker: picker).padding(.horizontal, 14).frame(height: 46)
       }
-      if let account, ["codex", "claude"].contains(picker.pick.harness), !logins.isEmpty {
-        Divider()
-        accounts(account).padding(6)
+      if ["codex", "claude"].contains(picker.pick.harness), !logins.isEmpty {
+        if let account {
+          Divider()
+          accounts(account).padding(6)
+        } else if let agent = chatAccount, agent.where != "pc", agent.where != "cloud", picker.pick.harness == picker.startHarness {
+          Divider()
+          Text("Account for this chat").font(.ui(size: 11)).foregroundStyle(Theme.supporting).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.top, 8)
+          chatAccounts(agent).padding(6)
+        }
       }
     }.font(.ui(size: 13)).frame(maxWidth: 380).background(Theme.raised, in: RoundedRectangle(cornerRadius: 16))
       .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.paper.opacity(0.12))).shadow(color: .black.opacity(0.6), radius: 24, y: 10)
       .onAppear { typing = true }
       .task {
-        guard account != nil else { return }
+        guard account != nil || chatAccount != nil else { return }
         if d.demo { d.logins = AccountsPage.sample.accounts; return }
-        if let found = try? await d.client?.logins() { d.logins = found.accounts }
+        if let found = try? await d.client?.logins() {
+          d.logins = found.accounts
+          if let agent = chatAccount {
+            let saved = found.defaults.byAgent?["\(picker.startHarness ?? picker.pick.harness):\(agent.id)"]
+            chatChoice = saved
+          }
+        }
       }
   }
   private func row(_ h: Harness, _ m: HarnessModel, icon: Bool) -> some View {
@@ -80,6 +94,23 @@ struct ModelPopup: View {
     }.disabled(!picker.usable(h)).accessibilityAddTraits(on ? .isSelected : [])
   }
   private var logins: [LoginAccount] { d.logins.filter { $0.tool == picker.pick.harness } }
+  private func chatAccounts(_ agent: Agent) -> some View {
+    func choose(_ value: String?) {
+      chatChoice = value
+      let tool = picker.pick.harness
+      d.run { c in
+        let result = try await c?.logins(LoginChange(what: "default", tool: tool, account: value, chat: agent.id, useAll: value == "auto", clear: value == nil))
+        if let result { d.logins = result.accounts }
+      }
+    }
+    return ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        choice("Keep current", "", on: chatChoice == nil) { choose(nil) }
+        choice("Automatic", "Switch when limited", on: chatChoice == "auto") { choose("auto") }
+        ForEach(logins) { a in choice(a.label, Self.left(a), on: chatChoice == a.id) { choose(a.id) } }
+      }
+    }.frame(height: min(170, CGFloat(logins.count + 2) * Look.s(28)))
+  }
   /// What is left of the fullest window, or when it is back.
   static func left(_ a: LoginAccount) -> String {
     if !a.signedIn { return "signed out" }

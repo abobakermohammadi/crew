@@ -13,6 +13,7 @@ import SwiftUI
   @State private var controls = false
   /// Another Codex account than the one Orca has selected.
   @State private var account: String?
+  @State private var folder: URL?
   @State private var voice = Voice()
   @State private var slash = SlashModel()
   @State private var mention = MentionModel()
@@ -20,13 +21,13 @@ import SwiftUI
   @FocusState private var focus: Bool
 
   private var text: String { d.drafts[Self.key] ?? "" }
-  private var project: CrewProject? { d.projects.first { $0.id == d.newProject } ?? d.projects.max { ($0.at ?? 0) < ($1.at ?? 0) } }
+  private var project: CrewProject? { ["__none", "__folder"].contains(d.newProject ?? "") ? nil : d.projects.first { $0.id == d.newProject } ?? d.projects.max { ($0.at ?? 0) < ($1.at ?? 0) } }
   private var modes: [HarnessMode] { picker.harness?.modes ?? [] }
   private var blocked: String? {
     if place != "mac", !(d.files[Self.key] ?? []).isEmpty { return "Choose This Mac for attachments." }
     return places.first { $0.place == place }.flatMap { $0.ok ? nil : $0.why ?? "Can’t start here right now." } }
   private var isTour: Bool { WelcomeRule.isTourCommand(text) }
-  private var valid: Bool { isTour || (blocked == nil && project != nil && Outgoing.canStart(text, files: d.files[Self.key] ?? []) && (!ready || picker.harness.map { picker.usable($0) } ?? false)) }
+  private var valid: Bool { isTour || (blocked == nil && Outgoing.canStart(text, files: d.files[Self.key] ?? []) && (!ready || picker.harness.map { picker.usable($0) } ?? false)) }
   /// While the tools are still being read, the last one used.
   private var chosen: Pick {
     if ready { return picker.pick }
@@ -78,6 +79,8 @@ import SwiftUI
     .task { try? await Task.sleep(for: .milliseconds(150)); focus = true }
     .onChange(of: d.freshCount) { focus = true }
     .onChange(of: picker.pick.harness) { account = nil; mode = d.rememberedMode(for: picker.pick.harness, among: modes) }
+    .onChange(of: controls) { if controls { Task { await tools(refresh: true) } } }
+    .onChange(of: d.toolModelRefresh) { Task { await tools(refresh: true) } }
     .task(id: project?.id) { await options() }
     .task(id: [project?.id ?? "", place]) { await tools() }
   }
@@ -92,7 +95,7 @@ import SwiftUI
         .slashKeys(slash, text, write: { d.type($0, in: Self.key); focus = true }, send: { if valid { start() } })
         .mentionKeys(mention, text, write: { d.type($0, in: Self.key); focus = true })
     } plus: {
-      if place == "mac" && d.sameMac { PlusButton(help: "Add a file or folder to the task", connector: { d.openAddConnector() }) { d.addPaths(Self.key); focus = true } }
+      if place == "mac" && d.sameMac { PlusButton(help: "Add a file or folder to the task", connector: { d.openAddConnector() }, createFile: { d.createFile(Self.key) }) { d.addPaths(Self.key); focus = true } }
     } actions: {
       MicButton(voice: voice, id: Self.key)
       Button { start() } label: { SendArrow(ready: valid) }
@@ -103,8 +106,10 @@ import SwiftUI
   private var footer: some View {
     ComposerFooter { compact in
       Menu {
-        ForEach(d.projects) { p in Button(p.name) { d.newProject = p.id } }
-      } label: { FootLabel(icon: "folder", text: project?.name ?? "No project", iconOnly: compact) }.foot().help(project?.name ?? "Project")
+        Button("No project") { folder = nil; d.newProject = "__none"; place = "mac" }
+        if d.sameMac { Button("Choose or create a folder…") { chooseFolder() } }
+        ForEach(d.projects) { p in Button(p.name) { folder = nil; d.newProject = p.id } }
+      } label: { FootLabel(icon: "folder", text: project?.name ?? folder?.lastPathComponent ?? "No project", iconOnly: compact) }.foot().help(project?.name ?? "Project")
       Menu {
         ForEach(places) { p in Button(Self.title(p.place) + (p.ok ? "" : " · " + (p.why ?? "not available"))) { place = p.place }.disabled(!p.ok) }
       } label: { FootLabel(icon: place == "cloud" ? "cloud" : place == "windows" ? "pc" : "laptopcomputer", text: Self.title(place), iconOnly: compact) }.foot().help("Where it runs · " + Self.title(place))
@@ -123,7 +128,8 @@ import SwiftUI
 
   private func options() async {
     guard let project, let c = d.client else {
-      if d.demo { places = [.init(place: "mac", ok: true, why: nil, agents: nil)] }
+      places = [.init(place: "mac", ok: true, why: nil, agents: nil)]
+      place = "mac"
       return
     }
     do {
@@ -135,19 +141,30 @@ import SwiftUI
       place = ok.first { $0.place == o.last?.place }?.place ?? ok.first { $0.place == "mac" }?.place ?? ok.first?.place ?? "mac"
     } catch { if !Task.isCancelled { why = error.localizedDescription } }
   }
-  private func tools() async {
+  private func tools(refresh: Bool = false) async {
     let next = PickerModel(project: project?.name)
     if d.demo { next.use(Desk.tools); picker = next; ready = true; controls = d.snapshot == "start-model"; return }
     guard let c = d.client else { return }
-    ready = false
+    if !refresh { ready = false }
     do {
       let list = try await c.harnesses(place: place)
       try Task.checkCancellation()
       let allowed = places.first { $0.place == place }?.agents
       next.use(list.filter { allowed?.contains($0.id) ?? true })
+      if refresh { next.select(picker.pick) }
       picker = next
       ready = true
     } catch { if !Task.isCancelled { why = error.localizedDescription } }
+  }
+
+  private func chooseFolder() {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.canCreateDirectories = true
+    panel.allowsMultipleSelection = false
+    panel.message = "Choose a folder for this chat. You can create a new folder here."
+    if panel.runModal() == .OK, let chosen = panel.url { folder = chosen; d.newProject = "__folder"; place = "mac" }
   }
 
   private func start() {
@@ -156,16 +173,15 @@ import SwiftUI
       d.openWelcomeTour()
       return
     }
-    guard let project else { return }
     voice.stop()
     controls = false
     let pick = chosen
-    let new = NewChat(project: project.id, projectName: project.name, place: place, pick: pick,
-                      tool: picker.harness?.name ?? pick.harness.capitalized, mode: mode, account: account, confirmCloud: place == "cloud")
+    let new = NewChat(project: project?.id ?? "", projectName: project?.name ?? folder?.lastPathComponent ?? "No project", place: place, pick: pick,
+                      tool: picker.harness?.name ?? pick.harness.capitalized, mode: mode, account: account, confirmCloud: place == "cloud", folder: folder?.path)
     let task = text.trimmingCharacters(in: .whitespacesAndNewlines)
     let option = places.first { $0.place == place }
     if ready { picker.remember() }
-    let go = { d.startChat(new, text: task, projectID: project.id) }
+    let go = { d.startChat(new, text: task, projectID: project?.id ?? (folder == nil ? "__none" : "__folder")) }
     // Only what leaves this Mac asks once more.
     if place == "cloud" { d.ask(option?.note ?? "Start this in the cloud?") { go() } } else { go() }
   }

@@ -5,6 +5,7 @@ import { note } from '../struggles.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { Failure } from '../errors.mjs';
+import { isProxiedRequest } from '../telegram-session.mjs';
 import { createBrowse } from './browse.mjs';
 import { choiceFromTranscript, cwdFromTranscript } from './discover.mjs';
 import { createGit, findCheckout, publicRemote, realPath, shortHash } from './git.mjs';
@@ -244,6 +245,28 @@ export function createProjects({
     if (typeof task !== 'string' || !task.trim() || task.length > 4000) throw new Failure(400, 'Say what to do, in at most 4000 characters.');
     if (place === 'cloud' && confirmCloud !== true) throw new Failure(409, `${CLOUD_NOTE} Confirm it to go on.`);
     const { account, mode, confirmFull } = body;
+    if (!id) {
+      if (place !== 'mac') throw new Failure(409, 'A chat without a project starts on this computer.');
+      machine.checkMode(harness, mode, confirmFull);
+      const what = { kind: 'standalone', place, harness, model, effort, task, account, mode, folder: body.folder };
+      const job = jobs.post(requestId, what, async ({ step, job }) => {
+        let folder = path.join(dir, 'loose-chats');
+        if (body.folder !== undefined) {
+          if (typeof body.folder !== 'string' || !path.isAbsolute(body.folder) || body.folder.length > 2000) throw new Failure(400, 'Choose a folder on this computer.');
+          try { folder = fs.realpathSync(body.folder); } catch { throw new Failure(404, 'That folder is no longer there.'); }
+          const homePath = fs.realpathSync(home);
+          if (folder === homePath || homePath.startsWith(folder + path.sep)) throw new Failure(403, 'Choose a more specific folder.');
+        } else fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+        const stat = fs.lstatSync(folder);
+        if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Failure(409, 'The chat folder is not a safe directory.');
+        const result = await step('start', 'Starting the chat', () => machine.startHere(folder, {
+          harness, model, effort, account, task, requestId, mode, title: task.trim().slice(0, 80),
+        }));
+        job.agentId = await findAgent(result, requestId);
+        scans.clear();
+      });
+      return { job: job.id };
+    }
     if (place !== 'cloud') machine.checkMode(harness, mode, confirmFull);
     const takes = place === 'mac' && (harness === 'codex' || harness === 'claude');
     if (account !== undefined && !takes) throw new Failure(400, 'Choose Codex or Claude on the Mac to use an account.');
@@ -497,7 +520,7 @@ export function createProjects({
   }
 
   function onThisMac(req) {
-    if (!/^(::1|(::ffff:)?127\.0\.0\.1)$/.test(req.socket.remoteAddress || '') || req.headers.origin) throw new Failure(403, 'Do this in Crew on the Mac.');
+    if (req.tgSession || isProxiedRequest(req) || !/^(::1|(::ffff:)?127\.0\.0\.1)$/.test(req.socket.remoteAddress || '') || req.headers.origin) throw new Failure(403, 'Do this in Crew on the Mac.');
   }
 
   // The UI knows the public agent ID. Stored chat choices use the session ID.
@@ -522,7 +545,7 @@ export function createProjects({
     else if (body.do === 'refresh') await logins.refresh(true);
     else if (body.do === 'default') {
       const chat = body.chat === undefined ? undefined : idOf(await source(body.chat));
-      logins.setDefault({ tool: body.tool, account: body.account, project: body.project, chat, useAll: body.useAll });
+      logins.setDefault({ tool: body.tool, account: body.clear === true ? null : body.account, project: body.project, chat, useAll: body.useAll });
     } else throw new Failure(400, 'Say add, confirm, cancel, rename, default, refresh or remove.');
     return { ...await accountStatus(), ...(body.do === 'add' ? { id } : {}) };
   }
@@ -581,7 +604,7 @@ export function createProjects({
       'GET /v1/files': (req, q) => browse.list({ project: q.get('project'), path: q.get('path') || '', hidden: q.get('hidden') === '1' }),
       'GET /v1/file': (req, q) => browse.read({ project: q.get('project'), path: q.get('path') || '' }),
       'GET /v1/projects/options': (req, q) => options(q.get('id')),
-      'POST /v1/projects/start': async (req) => start(await json(req)),
+      'POST /v1/projects/start': async (req) => { const body = await json(req); if (body.folder !== undefined) onThisMac(req); return start(body); },
       'POST /v1/chat/fork': async (req) => fork(await json(req)),
       'POST /v1/projects/move': async (req) => move(await json(req)),
       'POST /v1/projects/cleanup': async (req) => cleanup(await json(req)),

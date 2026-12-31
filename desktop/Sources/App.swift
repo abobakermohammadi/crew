@@ -2,7 +2,9 @@ import SwiftUI
 
 @main struct CrewApp: App {
   @State private var desk: Desk
+  @State private var alfredDesktop: AlfredDesktopController
   @FocusedValue(\.roomPlanZoom) private var planZoom
+  @Environment(\.openWindow) private var openWindow
   init() {
     let args = CommandLine.arguments
     if let i = args.firstIndex(of: "--snapshot") {
@@ -26,13 +28,16 @@ import SwiftUI
         exit(1)
       }
     }
-    _desk = State(initialValue: Desk(demo: args.contains("--demo")))
+    let desk = Desk(demo: args.contains("--demo"))
+    _desk = State(initialValue: desk)
+    _alfredDesktop = State(initialValue: AlfredDesktopController(desk))
     if !args.contains("--demo") { Keeper.shared.start() }
   }
   var body: some Scene {
     Window("Crew", id: "main") {
       ObservedWindow {
       Root().id(desk.zoom).environment(desk).frame(minWidth: 800, minHeight: 570)
+        .onAppear { alfredDesktop.reopenCrew = { openWindow(id: "main") } }
         .task { if let icon = Bundle.main.url(forResource: "Crew", withExtension: "icns").flatMap(NSImage.init(contentsOf:)) { NSApp.applicationIconImage = icon } }
         .whileSeen(desk.client?.pairing) { await desk.refresh() }
         .whileSeen(desk.client?.pairing) { await desk.checkWelcome() }
@@ -58,6 +63,7 @@ import SwiftUI
           }.keyboardShortcut("0", modifiers: .command)
         }
         CommandMenu("Crew") {
+          Button("Alfred on the desktop") { desk.alfredHiddenUntil = .distantPast; desk.alfredOnScreen = true; desk.alfredHome = desk.alfredHome == .desktop ? .inside : .desktop }.keyboardShortcut("a", modifiers: [.command, .control, .shift])
           Button("Find in chat") { instantly { ChatFind.shared.open(desk.selected?.id) } }.keyboardShortcut("f").disabled(desk.selected == nil)
           Button("Jump anywhere") { desk.panel = .jump }.keyboardShortcut("k").disabled(
             !desk.demo && desk.client == nil)
@@ -141,7 +147,6 @@ struct Root: View {
           VStack(spacing: 0) {
             if !floating { header }
             if !d.connection.isEmpty { Text(d.connection).font(.ui(size: 13)).foregroundStyle(Theme.orange).padding(8) }
-            if let update = d.updateStatus, update.showLine { UpdateLine(status: update) }
             if d.panel == .browser { BrowserPage(chat: d.selected, full: true).id(d.selected?.id) } // Crew Browser
             else if let panel = d.panel {
               ScrollView {
@@ -181,12 +186,39 @@ struct Root: View {
     }
     .overlay { if let page = d.settings { SettingsWindow(page: page) } }
     .overlay(alignment: .topLeading) {
-      if d.alfredOnScreen && d.selected?.isChief != true {
+      if AlfredDesktopPlace.surface(home: d.alfredHome, hiddenUntil: d.alfredHiddenUntil, now: Date()) == .inside && d.alfredOnScreen {
         AlfredOverlay().environment(d).accessibilityHidden(d.settings != nil || d.pending != nil || d.pictures != nil)
           .allowsHitTesting(d.settings == nil && d.pending == nil && d.pictures == nil)
       }
     }
     .overlay { if d.showingWelcome { WelcomeOverlay() } }
+    .overlay {
+      if let id = d.toolUpdateWaiting {
+        VStack(spacing: 12) {
+          Text("Waiting for \(d.toolUpdateStatus?.tools.first(where: { $0.id == id })?.name ?? id) to finish its chats.")
+          Button("Cancel update") { Task { await d.cancelWaitingToolUpdate() } }.buttonStyle(.plain).chip()
+        }.padding(16).background(Theme.raised, in: RoundedRectangle(cornerRadius: 14)).shadow(radius: 16)
+      }
+    }
+    .overlay {
+      if let command = d.toolManualCommand {
+        VStack(alignment: .leading, spacing: 10) {
+          Text("Run this command by hand:").font(.ui(size: 13))
+          Text(command).textSelection(.enabled).font(.ui(size: 12, design: .monospaced))
+          HStack {
+            Button("Close") { d.toolManualCommand = nil }.buttonStyle(.plain).chip()
+            Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(command, forType: .string) }.buttonStyle(.plain).chip()
+          }
+        }.padding(16).background(Theme.raised, in: RoundedRectangle(cornerRadius: 14)).shadow(radius: 16)
+      }
+    }
+    .overlay(alignment: .bottomTrailing) {
+      if (d.toolUpdateStatus?.updates.isEmpty == false || d.updateStatus?.showLine == true), !d.demo, !d.needsOwner,
+         d.pending == nil, d.updatePrompt == nil, d.settings == nil, d.sharing == nil, d.sending == nil,
+         !(NSApp.keyWindow?.firstResponder is NSTextView) {
+        UpdateLine(status: d.updateStatus?.showLine == true ? d.updateStatus : nil, tools: d.toolUpdateStatus?.updates ?? []).padding(18).transition(.move(edge: .bottom).combined(with: .opacity))
+      }
+    }
     .sheet(item: Binding(get: { d.sharing }, set: { d.sharing = $0 })) { ShareSheet(target: $0).environment(d) }
     .sheet(item: Binding(get: { d.sending }, set: { d.sending = $0 })) { SendCrewSheet(target: $0).environment(d) }
     .sheet(isPresented: Binding(get: { d.updatePrompt != nil }, set: { if !$0 { d.updatePrompt = nil } })) {

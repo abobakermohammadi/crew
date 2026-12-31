@@ -62,16 +62,16 @@ extension GatewayClient {
 
     /// `startSession` with a permission mode and, for Codex, an account chosen by the person.
     func startSession(project: String, place: String, pick: Pick, task: String, confirmCloud: Bool,
-                      requestId: UUID, mode: String?, account: String?) async throws -> String {
+                      requestId: UUID, mode: String?, account: String?, folder: String? = nil) async throws -> String {
         struct Body: Encodable {
             var id, place, harness, task, requestId: String
-            var model, effort, mode, account: String?
+            var model, effort, mode, account, folder: String?
             var confirmCloud, confirmFull: Bool?
         }
         struct Started: Decodable { var job: String }
         let reply: Started = try await post("v1/projects/start", json: Body(
             id: project, place: place, harness: pick.harness, task: task, requestId: requestId.uuidString,
-            model: pick.model, effort: pick.effort, mode: mode, account: account,
+            model: pick.model, effort: pick.effort, mode: mode, account: account, folder: folder,
             confirmCloud: confirmCloud ? true : nil, confirmFull: mode == "full" ? true : nil), timeout: 60)
         return reply.job
     }

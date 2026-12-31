@@ -724,15 +724,16 @@ export function createLogins({ env = process.env, home, dir, resolveCli = defaul
     const had = sessions[session] ?? (run?.login ? { account: run.login, project: run.project, pinned: run.pinned } : located(tool, session));
     const pin = d.chats[`${tool}:${session}`];
     const chosen = pin && pin !== 'auto' ? pin : null;
-    if (!had && !chosen) return undefined;
+    if (!had && !chosen && pin !== 'auto') return undefined;
     const useAll = d.useAll[`chat:${session}`] ?? d.useAll[`project:${had?.project}`] ?? false;
-    let account = chosen ?? had.account;
+    let account = chosen ?? had?.account ?? pick(tool, { chat: session });
+    if (!account) return undefined;
     try {
       check(account, tool);
     } catch (e) {
       // A fixed account never gives way by itself.
-      if (chosen || (had.pinned && pin !== 'auto') || !useAll) throw e;
-      account = pick(tool, { project: had.project, chat: session });
+      if (chosen || (had?.pinned && pin !== 'auto') || !useAll) throw e;
+      account = pick(tool, { project: had?.project, chat: session });
     }
     const from = had?.account ?? 'default';
     return { account, session, from, allowed: !!chosen || useAll, project: had?.project, pinned: !!chosen || !!had?.pinned };

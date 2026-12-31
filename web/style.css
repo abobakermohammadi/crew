@@ -167,7 +167,7 @@ nav {
   font-size: 13px;
 }
 nav button {
-  height: 30px;
+  min-height: 40px;
   gap: 12px;
   padding: 0 9px;
 }
@@ -336,6 +336,9 @@ dialog,
 }
 .modelList .row {
   padding: 8px;
+}
+.modelList button {
+  min-height: 44px;
 }
 .composer,
 .locked {
@@ -1102,6 +1105,26 @@ dialog img {
 .note {
   padding: 0 6px 6px;
 }
+.updatePopup {
+  position: fixed;
+  z-index: 1200;
+  right: 22px;
+  bottom: 22px;
+  width: min(360px, calc(100vw - 32px));
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 8px 28px #0003;
+}
+.updateHeading { font-weight: 650; }
+.updateToolRow { display: flex; flex-direction: column; gap: 6px; }
+body:has(dialog[open]) .updatePopup,
+body:has(input:focus, textarea:focus) .updatePopup { display: none; }
 
 /* Messages: their actions, code with Copy, what Ctrl+F marks. */
 .msg {
@@ -1231,6 +1254,7 @@ dialog.settings {
 .settingsSplit .pages button {
   text-align: left;
   padding: 6px 10px;
+  min-height: 38px;
 }
 .settingsSplit .pageBody {
   flex: 1;
@@ -1592,7 +1616,17 @@ dialog.noteDialog {
 .welcome .page > .row {
   margin-bottom: 4px;
 }
+.welcome .page {
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
 .helloTalk{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.welcome .scroll{display:flex;align-items:stretch}
+.welcome .helloTalk{width:min(680px,calc(100% - 48px));margin:auto;padding:32px 0}
 .helloHeaderId{display:flex;align-items:center;gap:12px}
 .helloFace{width:44px}
 @media(prefers-reduced-motion:no-preference){

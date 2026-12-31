@@ -12,6 +12,38 @@ const snapshot = (w, repo) => [w.git(repo, 'rev-parse', 'HEAD'), w.git(repo, 'br
   w.git(repo, 'diff', '--cached'), fs.readFileSync(path.join(repo, 'app.js'), 'utf8')].join('\n--\n');
 
 describe('start', { concurrency: 3 }, () => {
+  it('only accepts an explicit folder from the local app, not a phone or proxy', async (w, c) => {
+    const route = c.projects.routes({ json: async () => ({ folder: c.mac.home, id: '', place: 'mac', harness: 'claude', task: 'hi' }), seconds: () => 0 })['POST /v1/projects/start'];
+    for (const req of [
+      { tgSession: true, headers: {}, socket: { remoteAddress: '127.0.0.1' } },
+      { headers: { 'x-forwarded-for': '192.0.2.1' }, socket: { remoteAddress: '127.0.0.1' } },
+      { headers: { origin: 'https://example.test' }, socket: { remoteAddress: '127.0.0.1' } },
+    ]) await assert.rejects(route(req), /Crew on the Mac/);
+  });
+
+  it('starts in an explicitly chosen folder without changing a repo', async (w, c) => {
+    const folder = path.join(c.mac.home, 'chosen-folder');
+    fs.mkdirSync(folder);
+    const before = snapshot(w, c.mac.repo);
+    const job = await c.done(c.projects.start({ id: '', folder, place: 'mac', harness: 'claude', task: 'Start a file', requestId: 'folder-chat-1' }));
+    assert.equal(job.state, 'done', says(job));
+    assert.equal(snapshot(w, c.mac.repo), before);
+    assert.equal(worktrees(w, c.mac).length, 0);
+    const wide = await c.done(c.projects.start({ id: '', folder: c.mac.home, place: 'mac', harness: 'claude', task: 'Hi', requestId: 'folder-chat-2' }));
+    assert.equal(wide.state, 'failed');
+    assert.match(says(wide), /specific folder/);
+  });
+
+  it('starts a chat without a project in Crew’s private chat folder', async (w, c) => {
+    const before = snapshot(w, c.mac.repo);
+    const job = await c.done(c.projects.start({ id: '', place: 'mac', harness: 'claude', task: 'Hello there', requestId: 'loose-chat-1' }));
+    assert.equal(job.state, 'done', says(job));
+    assert.ok(w.calls('claude').some((x) => x.args.includes('Hello there')));
+    assert.equal(snapshot(w, c.mac.repo), before);
+    assert.equal(worktrees(w, c.mac).length, 0);
+    await assert.rejects(c.projects.start({ id: '', place: 'windows', harness: 'claude', task: 'Hello', requestId: 'loose-chat-2' }), /without a project/);
+  });
+
   it('one repo on two machines is one project, worktrees included, and no path leaks', async (w, c) => {
     w.git(c.mac.repo, 'worktree', 'add', '-q', '-b', 'side', path.join(c.mac.home, 'Work', 'Active', 'app-side'));
     w.write(c.mac.repo, 'new.txt', 'x');

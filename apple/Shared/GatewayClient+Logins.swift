@@ -44,7 +44,7 @@ struct LoginPending: Decodable, Identifiable, Hashable, Sendable {
 }
 
 struct Logins: Decodable, Sendable {
-    struct Defaults: Decodable, Sendable { var codex: String, claude: String }
+    struct Defaults: Decodable, Sendable { var codex: String, claude: String; var byAgent: [String: String]? = nil }
     var accounts: [LoginAccount], pending: [LoginPending], defaults: Defaults
     struct Hidden: Decodable, Identifiable, Hashable, Sendable { var id: String, tool: String, label: String }
     /// Linked accounts the owner hid ("show" brings one back).
@@ -65,8 +65,8 @@ struct Logins: Decodable, Sendable {
 struct LoginChange: Encodable, Sendable {
     var what: String
     var tool: String? = nil, id: String? = nil, name: String? = nil, color: String? = nil, account: String? = nil
-    var device: Bool? = nil, confirm: Bool? = nil
-    enum CodingKeys: String, CodingKey { case what = "do", tool, id, name, color, account, device, confirm }
+    var device: Bool? = nil, confirm: Bool? = nil, chat: String? = nil, useAll: Bool? = nil, clear: Bool? = nil
+    enum CodingKeys: String, CodingKey { case what = "do", tool, id, name, color, account, device, confirm, chat, useAll, clear }
 }
 
 extension GatewayClient {

@@ -58,6 +58,7 @@ if [ -L "$root/current" ]; then point previous "$(readlink "$root/current")"; fi
 point current "$build"
 
 # Only copies this script made, and never the two in use.
+if [ "${CREW_PRESERVE_RELEASES:-}" != 1 ]; then
 for old in "$root"/*/; do
   old="${old%/}"
   name="${old##*/}"
@@ -67,4 +68,5 @@ for old in "$root"/*/; do
   [ -L "$root/previous" ] && [ "$name" = "$(readlink "$root/previous")" ] && continue
   rm -rf "$old"
 done
+fi
 echo "Server copy $build is current."

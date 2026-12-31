@@ -2,7 +2,7 @@
 import { accountsInOrder, windowLine } from './mini-usage.mjs';
 import { el, div, row, gap, creature } from './ui.mjs';
 import { markdown } from './markdown.mjs';
-import { answersOf, mayAllow, planTitle } from './asks.mjs';
+import { planTitle } from './asks.mjs';
 import { MARKS, markKey, status as pluginStatus, sorted as sortPlugins } from './plugins.mjs';
 import { tint } from './stage.mjs';
 import { canUseVoice } from './mini-api.mjs';
@@ -78,6 +78,14 @@ function toolClass(kind = '') {
   if (k.includes('claude')) return 'claude';
   if (k.includes('anti') || k.includes('google') || k.includes('gemini')) return 'google';
   return '';
+}
+
+function sessionState(a) {
+  if (a.state === 'done') return 'finished';
+  if (a.state === 'failed') return 'needs attention';
+  if (a.state === 'waiting') return 'waiting for you';
+  if (a.state === 'working') return a.doing || 'working';
+  return a.doing || a.state || 'quiet';
 }
 
 function formatBytes(n) {
@@ -189,95 +197,10 @@ export function requestCard(a, { app, onSheet = false, onOpenChat }) {
   const rs = app.reqState(a.id);
   const questions = a.questions || [];
   const detailText = String(a.detail || '');
-  const safe = !a.risky && mayAllow(a);
-  const needsScroll = !questions.length && detailText.length > 0 && (detailText.length > 260 || detailText.split('\n').length > 6);
-  const seenAll = !needsScroll || rs.seenAll;
-  const offline = Boolean(app.offline);
-
   const pre = detailText
     ? el('pre', onSheet ? 'mini-req-detail' : 'mini-req-detail dark', detailText)
     : null;
-  if (pre && needsScroll) {
-    pre.addEventListener('scroll', () => {
-      if (pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4 && !rs.seenAll) {
-        rs.seenAll = true;
-        app.render();
-      }
-    });
-  }
-
-  const questionNodes = questions.map((q, qi) => {
-    const picks = rs.picks[qi] || [];
-    const ownActive = rs.own[qi] != null;
-    const opts = (q.options || []).map((o) => {
-      const active = picks.includes(o.label);
-      const b = btn(
-        active ? 'mini-opt on' : 'mini-opt',
-        div(
-          'mini-grow',
-          el('div', '', o.label),
-          o.description ? el('div', 'mini-small', o.description) : null,
-        ),
-        () => {
-          app.haptic('select');
-          if (q.multiSelect) {
-            rs.picks[qi] = active ? picks.filter((x) => x !== o.label) : [...picks, o.label];
-          } else {
-            rs.picks[qi] = [o.label];
-            delete rs.own[qi];
-          }
-          app.render();
-        },
-      );
-      b.setAttribute('aria-pressed', String(active));
-      return b;
-    });
-    const ownBtn = btn(
-      ownActive ? 'mini-opt on' : 'mini-opt',
-      el('span', '', 'Something else…'),
-      () => {
-        if (ownActive) delete rs.own[qi];
-        else {
-          rs.own[qi] = '';
-          if (!q.multiSelect) rs.picks[qi] = [];
-        }
-        app.render();
-      },
-    );
-    let ownField = null;
-    if (ownActive) {
-      ownField = el('textarea', 'mini-field');
-      ownField.rows = 2;
-      ownField.placeholder = 'Your own words';
-      ownField.value = rs.own[qi] || '';
-      ownField.oninput = () => (rs.own[qi] = ownField.value);
-    }
-    return div('mini-stack', el('h3', 'mini-headline', q.question), ...opts, ownBtn, ownField);
-  });
-
-  const sendAllow = async () => {
-    if (offline) return app.toast('Offline — cannot allow until your computer answers.');
-    if (questions.length) {
-      const answers = answersOf(questions, rs.picks, rs.own);
-      if (!answers) return app.toast('Choose an answer first.');
-      app.haptic('success');
-      await app.answerRequest(a, 'allow', answers);
-      return;
-    }
-    if (!safe) return app.toast('Answer this one on your computer.');
-    if (needsScroll && !rs.seenAll) return app.toast('Scroll to the end of the request first.');
-    app.haptic('success');
-    await app.answerRequest(a, 'allow', {});
-  };
-
-  const allowBtn = questions.length
-    ? btn('mini-pill primary', 'Send answer', sendAllow)
-    : safe
-      ? btn('mini-pill primary', a.plan ? 'Build it' : 'Allow', sendAllow)
-      : null;
-  if (allowBtn && (offline || rs.answered || (!questions.length && needsScroll && !seenAll))) {
-    allowBtn.disabled = true;
-  }
+  const questionNodes = questions.map((q) => div('mini-stack', el('h3', 'mini-headline', q.question)));
 
   const eyebrow = [a.kind || 'Claude', a.project, a.agentTitle && a.agentTitle !== a.title ? a.agentTitle : '']
     .filter(Boolean)
@@ -291,12 +214,7 @@ export function requestCard(a, { app, onSheet = false, onOpenChat }) {
     !questions.length ? el('h3', 'mini-headline', a.plan ? planTitle(detailText) : a.title || 'Let Claude run this command?') : null,
     a.note ? el('span', 'mini-small', a.note) : null,
     pre,
-    !questions.length && !safe
-      ? el('div', 'mini-error-text', a.risky ? 'Allow this on your computer.' : 'Answer this one on your computer.')
-      : null,
-    !questions.length && safe && needsScroll && !seenAll
-      ? el('span', 'mini-small', 'Scroll to the end to turn on Allow.')
-      : null,
+    el('div', 'mini-small', 'Allow this on your computer. Answer questions there too.'),
     ...questionNodes,
     div(
       'mini-row-wrap',
@@ -310,7 +228,6 @@ export function requestCard(a, { app, onSheet = false, onOpenChat }) {
         app.haptic('warning');
         app.answerRequest(a, 'deny', {});
       }),
-      allowBtn,
     ),
   );
 }
@@ -321,6 +238,7 @@ export function homeView(app) {
   const data = app.data.state;
   const header = topBar({
     title: greeting(),
+    sticky: true,
     right: div(
       'mini-row',
       btn('mini-round', miniIcon('gear'), () => app.go('settings'), 'Settings'),
@@ -339,6 +257,8 @@ export function homeView(app) {
   const firstReq = visibleReqs[0];
   const rooms = app.data.rooms || [];
 
+  const helpersByParent = new Map();
+  for (const a of data.agents || []) if (a.parentId && !a.archived) { const list = helpersByParent.get(a.parentId) || []; list.push(a); helpersByParent.set(a.parentId, list); }
   const sheet = div(
     'mini-sheet',
     firstReq ? requestCard(firstReq, { app, onSheet: true, onOpenChat: (aid) => app.go('chat', { id: aid }) }) : null,
@@ -359,7 +279,7 @@ export function homeView(app) {
               div(
                 'mini-grow',
                 el('div', 'mini-clip', a.title || 'Chat'),
-                el('div', 'mini-small mini-clip', [a.project, a.doing || 'Working'].filter(Boolean).join(', ')),
+                el('div', 'mini-small mini-clip', [a.project, sessionState(a)].filter(Boolean).join(', ')),
               ),
               el('span', 'mini-small', '›'),
             ],
@@ -388,6 +308,15 @@ export function homeView(app) {
           () => app.go('room', { id: rooms[0].id }),
         )
       : el('div', 'mini-small', 'No rooms yet.'),
+    div('mini-sheet-divider'),
+    btn('mini-sheet-head', [el('span', '', 'Projects'), el('span', 'mini-chev', '›')], () => app.go('chats')),
+    ...leads.map((a) => {
+      const helpers = helpersByParent.get(a.id) || [];
+      const expanded = app.expandedProjects.has(a.id);
+      return div('mini-project-tree',
+        btn('mini-sheet-row', [creature(a.kind || 'claude', toolColor(a.kind)), div('mini-grow', el('div', 'mini-clip', a.project || a.title || 'No project'), el('div', 'mini-small mini-clip', `${a.kind || 'Claude'} · ${sessionState(a)}`)), el('span', 'mini-small', helpers.length ? (expanded ? '⌃' : '⌄') : '›')], () => { if (!helpers.length) return app.go('chat', { id: a.id }); expanded ? app.expandedProjects.delete(a.id) : app.expandedProjects.add(a.id); app.render(); }),
+        expanded ? div('mini-tree-children', ...helpers.map((h) => btn('mini-sheet-row', [creature(h.kind || 'codex', toolColor(h.kind)), div('mini-grow', el('div', 'mini-clip', h.title || h.kind || 'Helper'), el('div', 'mini-small mini-clip', sessionState(h)))], () => app.go('chat', { id: h.id }))), btn('mini-sheet-row mini-small', 'See what everyone is doing ›', () => app.go('chat', { id: a.id }))) : null);
+    }),
   );
 
   const w = app.data.welcome;
@@ -400,10 +329,11 @@ export function homeView(app) {
       )
     : null;
 
-  return div(
-    'mini-scroll',
+  const scroll = div(
+    'mini-scroll mini-home',
     header,
     quietTour,
+    btn('mini-home-new', [miniIcon('plus'), el('span', '', 'New chat')], () => app.go('new')),
     dialRing({
       fraction: share,
       big: running.length ? running.length : 'All quiet',
@@ -412,6 +342,10 @@ export function homeView(app) {
     }),
     sheet,
   );
+  const pill = div('mini-dial-pill', `${running.length} working for you`);
+  scroll.append(pill);
+  scroll.addEventListener('scroll', () => pill.classList.toggle('show', scroll.scrollTop > 240), { passive: true });
+  return scroll;
 }
 
 /** 2. All chats */
@@ -429,7 +363,9 @@ export function chatsView(app) {
   }
   const all = (data.agents || []).filter((a) => a.id !== 'chief' && !a.archived);
   const leads = all.filter((a) => !a.parentId);
-  const helpersOf = (pid) => all.filter((a) => a.parentId === pid);
+  const helpersByParent = new Map();
+  for (const a of all) if (a.parentId) { const children = helpersByParent.get(a.parentId) || []; children.push(a); helpersByParent.set(a.parentId, children); }
+  const helpersOf = (pid) => helpersByParent.get(pid) || [];
   const workingCount = leads.filter((a) => a.state === 'working').length;
 
   const groups = [
@@ -461,7 +397,7 @@ export function chatsView(app) {
                       div(
                         'mini-grow',
                         el('div', 'mini-clip', a.title || 'Chat'),
-                        el('div', 'mini-small mini-clip', [a.project, a.doing || a.state].filter(Boolean).join(', ')),
+                        el('div', 'mini-small mini-clip', [a.project, sessionState(a)].filter(Boolean).join(', ')),
                       ),
                       el('span', 'mini-small', '›'),
                     ],
@@ -475,7 +411,7 @@ export function chatsView(app) {
                         div(
                           'mini-grow',
                           el('div', 'mini-small mini-clip', h.title || 'Helper'),
-                          el('div', 'mini-small mini-clip', h.doing || h.state),
+                          el('div', 'mini-small mini-clip', sessionState(h)),
                         ),
                       ],
                       () => app.go('chat', { id: h.id }),
@@ -698,90 +634,62 @@ export function chatView(app, agentId, { isAlfred = false } = {}) {
       );
 
   const shell = div(isAlfred ? 'mini-chat-shell mini-pad-bottom-tabs' : 'mini-chat-shell', header, listNode, chips, composer);
-  requestAnimationFrame(() => {
-    listNode.scrollTop = listNode.scrollHeight;
-  });
+  if (document.querySelector('#app')?.dataset.page !== (isAlfred ? 'alfred' : 'chat')) requestAnimationFrame(() => { listNode.scrollTop = listNode.scrollHeight; });
   return shell;
+}
+
+/** The overview above a new chat, as in the Mac app. */
+function statsWidget(app) {
+  const s = app.data.stats;
+  if (!s) return div('mini-overview empty');
+  const short = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n ?? 0));
+  const tiles = [['Chats', short(s.sessions)], ['Messages', short(s.messages)], ['Total tokens', short(s.tokens)], ['Active days', s.activeDays ?? 0], ['Streak', (s.streak ?? 0) + 'd'], ['Favorite', s.favorite || '—']];
+  const days = (s.days || []).slice(-91), most = Math.max(1, ...days.map((d) => d.count || 0));
+  return div('mini-overview',
+    div('mini-facts', tiles.map(([name, value]) => div('mini-fact', el('span', '', name), el('strong', '', String(value))))),
+    div('mini-heat', days.map((d) => el('i', 'h' + (d.count ? Math.min(4, Math.ceil((d.count / most) * 4)) : 0)))));
 }
 
 /** 5. New chat */
 export function newChatView(app) {
-  const ps = app.pageState('projects');
-  const projects = app.data.projects;
-  const header = topBar({
-    title: 'New chat',
-    sticky: true,
-    left: btn('mini-round', miniIcon('back'), () => app.back(), 'Back'),
-  });
-  if (!projects) {
-    return div('mini-scroll no-tabs', header, pageStateView({ loading: ps.loading, error: ps.error, onRetry: () => app.loadProjects() }));
-  }
   const nc = app.newChat;
-  if (!nc.projectId && projects[0]) nc.projectId = projects[0].id;
-  const places = (app.data.projectOptions?.places || [{ place: 'mac', ok: true, agents: ['claude', 'codex', 'antigravity'] }])
-    .filter((p) => p.place !== 'cloud'); // Cloud excluded per SPEC.md
-
-  const taskBox = el('textarea', 'mini-field');
-  taskBox.placeholder = 'Describe a task or ask a question';
-  taskBox.value = nc.task;
-  taskBox.oninput = () => (nc.task = taskBox.value);
-
-  return div(
-    'mini-scroll no-tabs',
-    header,
-    !projects.length
-      ? pageStateView({ emptyText: 'Open a project on your computer first.' })
-      : div(
-          'mini-pad mini-stack-lg',
-          div(
-            'mini-stack',
-            el('div', 'mini-section-head', 'Project'),
-            div(
-              'mini-row-wrap',
-              projects.map((p) =>
-                btn(nc.projectId === p.id ? 'mini-pill primary' : 'mini-pill', p.name, () => {
-                  nc.projectId = p.id;
-                  app.render();
-                }),
-              ),
-            ),
-          ),
-          div(
-            'mini-stack',
-            el('div', 'mini-section-head', 'Where'),
-            div(
-              'mini-row-wrap',
-              places.map((p) => {
-                const label = p.place === 'windows' ? 'Windows PC' : 'This Mac';
-                const b = btn(nc.place === p.place ? 'mini-pill primary' : 'mini-pill', label, () => {
-                  if (!p.ok) return;
-                  nc.place = p.place;
-                  app.render();
-                });
-                b.disabled = !p.ok;
-                return b;
-              }),
-            ),
-          ),
-          div(
-            'mini-stack',
-            el('div', 'mini-section-head', 'Tool'),
-            div(
-              'mini-row-wrap',
-              [['claude', 'Claude'], ['codex', 'Codex'], ['antigravity', 'Antigravity']].map(([id, label]) =>
-                btn(nc.harness === id ? 'mini-pill primary' : 'mini-pill', label, () => {
-                  nc.harness = id;
-                  app.render();
-                }),
-              ),
-            ),
-          ),
-          taskBox,
-          nc.error ? el('div', 'mini-error-text', nc.error) : null,
-          nc.jobLine ? el('div', 'mini-small', nc.jobLine) : null,
-          btn('mini-pill primary', nc.starting ? 'Starting…' : 'Start', () => app.startNewChat()),
-        ),
-  );
+  const ps = app.pageState('projects');
+  const projects = app.data.projects || [];
+  if (!app.data.stats && !app.statsAsked) {
+    app.statsAsked = true;
+    app.loadStats?.();
+  }
+  const selected = projects.find((p) => p.id === nc.projectId);
+  const draft = app.draftOf('new');
+  const area = el('textarea');
+  area.placeholder = 'What are we building?';
+  area.setAttribute('aria-label', 'What are we building?');
+  area.value = nc.task;
+  const send = btn('mini-composer-btn send', miniIcon('send'), () => app.startNewChat(), 'Send');
+  send.disabled = !nc.task.trim() || nc.starting;
+  area.oninput = () => {
+    nc.task = area.value;
+    nc.requestId = '';
+    app.saveNewChat();
+    send.disabled = !nc.task.trim() || nc.starting;
+  };
+  const file = el('input');
+  file.type = 'file'; file.accept = 'image/*'; file.multiple = true; file.hidden = true;
+  file.onchange = () => app.addAttachments('new', file.files);
+  const mic = canUseVoice() ? btn('mini-composer-btn', miniIcon('mic'), () => app.toggleVoice('new', false), 'Voice message') : null;
+  const pick = (kind, label) => btn('mini-new-choice mini-clip', label, () => { app.modal = { kind }; app.render(); });
+  const content = div('mini-new-page',
+    topBar({ left: btn('mini-round', miniIcon('back'), () => app.back(), 'Back') }),
+    div('mini-new-space', statsWidget(app)),
+    div('mini-new-input',
+      draft.files.length ? div('mini-attach-strip', draft.files.map((f, i) => btn('mini-attach-tag', `${f.name} ×`, () => { draft.files.splice(i, 1); app.render(); }, 'Remove attachment'))) : null,
+      div('mini-composer', file, btn('mini-composer-btn', miniIcon('clip'), () => file.click(), 'Attach photo'), area, mic, send),
+      div('mini-new-choices', pick('newProject', selected?.name || 'No project'), pick('newPlace', nc.place === 'windows' ? 'Windows PC' : 'This Mac'), pick('newModel', [nc.modelName || nc.model || nc.harness, nc.effort].filter(Boolean).join(', '))),
+      ps.error ? pageStateView({ error: ps.error, onRetry: () => app.loadProjects() }) : null,
+      nc.error ? el('div', 'mini-error-text', nc.error) : null,
+      nc.jobLine ? el('div', 'mini-small', nc.jobLine) : null,
+    ));
+  return content;
 }
 
 /** 6. Rooms list */

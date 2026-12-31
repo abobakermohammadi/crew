@@ -14,7 +14,7 @@ test('chat choices stay with this agent and tool', () => {
 });
 test('clearing a chat choice leaves project and global defaults alone', () => {
   for (const account of [null, 'auto', 'one'])
-    assert.deepEqual(chatChoice(agent, account || ''), {do:'default', tool:'claude', chat:'a', account});
+    assert.deepEqual(chatChoice(agent, account || ''), {do:'default', tool:'claude', chat:'a', account, useAll: account === 'auto'});
 });
 
 import { choicesByAgent } from '../../gateway/projects/chat-defaults.mjs';

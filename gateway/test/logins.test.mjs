@@ -148,6 +148,14 @@ test('a chat stays on its recorded account and project', async (t) => {
   assert.equal(w.logins.follow('codex', 'session-run', { login: a, project: 'p2' }).project, 'p2');
 });
 
+test('automatic choice can begin with the normal login and use an available account', async (t) => {
+  const w = world(t);
+  const a = await w.add('codex', ['a', 't.com'].join('@'));
+  w.logins.setDefault({ tool: 'codex', chat: 'existing', account: 'auto', useAll: true });
+  const selected = w.logins.follow('codex', 'existing');
+  assert.deepEqual([selected.account, selected.from, selected.allowed], [a, 'default', true]);
+});
+
 // ---- finding 5: only one conversation moves, and only when allowed ----
 
 test('a conversation moves only when chosen or allowed, and only that one file', async (t) => {

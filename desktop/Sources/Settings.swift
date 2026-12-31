@@ -160,7 +160,9 @@ struct SettingsWindow: View {
     case .fromOthers: scrolled { FromOthersPage() }
     case .alfred: scrolled {
       VStack(alignment: .leading, spacing: 18) {
-        Toggle("Show Alfred on screen", isOn: Binding(get: { d.alfredOnScreen }, set: { d.alfredOnScreen = $0 }))
+        Picker("Where Alfred lives", selection: Binding(get: { d.alfredHome }, set: { d.alfredHome = $0; d.alfredOnScreen = $0 != .nowhere; d.alfredHiddenUntil = .distantPast })) {
+          ForEach(AlfredHome.allCases, id: \.self) { home in Text(home.title).tag(home) }
+        }
         MemoryPage()
       }
     }
@@ -374,7 +376,7 @@ private struct AboutPage: View {
   @State private var checking = false
   @State private var note = ""
   var body: some View {
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    let version = d.updateStatus?.currentVersion
     VStack(alignment: .leading, spacing: 12) {
       Title("About")
       Text("Crew" + (version.map { " " + $0 } ?? ""))
@@ -385,7 +387,7 @@ private struct AboutPage: View {
           Button(checking ? "Checking…" : "Check now") {
             Task {
               checking = true
-              note = await d.checkUpdateNow()
+              note = await d.checkAllUpdates()
               checking = false
             }
           }.buttonStyle(.plain).chip().disabled(checking)
@@ -400,6 +402,22 @@ private struct AboutPage: View {
         }
         Text("Updates come only from published GitHub Releases. Nothing about you is sent.")
           .font(.ui(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+        Text("Your tools").font(.ui(size: 14, weight: .semibold)).padding(.top, 4)
+        ForEach(d.toolUpdateStatus?.tools ?? []) { tool in
+          HStack {
+            Text(tool.name)
+            Spacer()
+            Text(tool.version ?? "Version not known").foregroundStyle(Theme.dim)
+            if tool.available || tool.status == "Newest version not known" {
+              if tool.status == "Newest version not known" {
+                Text(tool.status).foregroundStyle(Theme.dim)
+              }
+              Button("Update") {
+                Task { let message = await d.updateTool(tool.id); if !message.isEmpty { note = message } }
+              }.buttonStyle(.plain).chip()
+            } else { Text(tool.status).foregroundStyle(Theme.dim) }
+          }
+        }
       }
       Text("Licences of what Crew builds on are in the THIRD_PARTY files.").font(.ui(size: 12)).foregroundStyle(Theme.dim)
     }

@@ -119,8 +119,8 @@ const writes = new Set([
   'welcome',
 ]);
 // Only for a server on this same PC: its tools, moving accounts out of Orca, and a proposal in a chat.
-const aloneReads = { telegram: '', skills: '', 'skills/preview': 'id', setup: '', 'logins/adopt': '', 'plugins/proposals': '', 'pc/network': '', 'pc/clean': '', away: '', android: '', update: '' };
-const aloneWrites = new Set(['telegram', 'skills', 'setup', 'logins/adopt', 'pc/network', 'pc/clean', 'pc/terminal', 'pc/chat', 'pc/away/open', 'android', 'share', 'update']);
+const aloneReads = { telegram: '', skills: '', 'skills/preview': 'id', setup: '', 'logins/adopt': '', 'plugins/proposals': '', 'pc/network': '', 'pc/clean': '', away: '', android: '', update: '', 'tool-updates': '' };
+const aloneWrites = new Set(['telegram', 'skills', 'setup', 'logins/adopt', 'pc/network', 'pc/clean', 'pc/terminal', 'pc/chat', 'pc/away/open', 'android', 'share', 'update', 'tool-updates']);
 export function routeFor(method, url, alone = false) {
   const [raw, ...rest] = url.split('?');
   if (!raw.startsWith('/v1/') || rest.length > 1) return;

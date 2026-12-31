@@ -15,7 +15,11 @@ fresh="${1:-}"
 
 # The new app is laid next to the old one first; the change itself is two renames.
 if [ -n "$app" ] && [ -n "$fresh" ]; then
-  rm -rf "$app.new" "$app.old"
+  if [ "${CREW_PRESERVE_RELEASES:-}" = 1 ]; then
+    [ ! -e "$app.new" ] && [ ! -e "$app.old" ] || { echo "A previous app copy already exists; keeping it." >&2; exit 1; }
+  else
+    rm -rf "$app.new" "$app.old"
+  fi
   ditto "$fresh" "$app.new"
   codesign --verify --strict "$app.new"
 fi
@@ -81,5 +85,5 @@ else
     echo "The new server did not come up, and there is none before it." >&2
   fi
 fi
-if [ -n "$app" ]; then open "$app"; rm -rf "$app.old"; fi
+if [ -n "$app" ]; then open "$app"; [ "${CREW_PRESERVE_RELEASES:-}" = 1 ] || rm -rf "$app.old"; fi
 exit $status

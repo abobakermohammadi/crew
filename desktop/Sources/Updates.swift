@@ -36,6 +36,24 @@ struct UpdateApplyResponse: Decodable, Sendable {
   var running: Int? = nil
 }
 
+struct ToolUpdateItem: Decodable, Equatable, Sendable, Identifiable {
+  var id: String
+  var name: String
+  var version: String?
+  var newest: String?
+  var available: Bool
+  var status: String
+}
+struct ToolUpdateStatus: Decodable, Equatable, Sendable { var tools: [ToolUpdateItem]; var updates: [ToolUpdateItem] }
+struct ToolUpdateResponse: Decodable, Sendable { var ok: Bool; var status: String?; var running: Int?; var message: String?; var version: String?; var command: String? }
+private struct ToolUpdateCancelResponse: Decodable { var ok: Bool }
+private struct ToolUpdateAsk: Encodable {
+  var what: String
+  var tool: String? = nil
+  var wait: Bool? = nil
+  enum CodingKeys: String, CodingKey { case what = "do", tool, wait }
+}
+
 private struct UpdateAsk: Encodable {
   var what: String
   var wait: Bool? = nil
@@ -57,40 +75,51 @@ extension GatewayClient {
   func applyUpdate(wait: Bool = false) async throws -> UpdateApplyResponse {
     try await post("v1/update", json: UpdateAsk(what: "apply", wait: wait ? true : nil), timeout: 180)
   }
+  func toolUpdates() async throws -> ToolUpdateStatus { try await get("v1/tool-updates", timeout: 20) }
+  func checkToolUpdates() async throws -> ToolUpdateStatus { try await post("v1/tool-updates", json: ToolUpdateAsk(what: "check"), timeout: 45) }
+  func applyToolUpdate(_ id: String, wait: Bool = false) async throws -> ToolUpdateResponse {
+    try await post("v1/tool-updates", json: ToolUpdateAsk(what: "apply", tool: id, wait: wait ? true : nil), timeout: 180)
+  }
+  func cancelToolUpdate(_ id: String) async throws {
+    let _: ToolUpdateCancelResponse = try await post("v1/tool-updates", json: ToolUpdateAsk(what: "cancel", tool: id))
+  }
+  func laterToolUpdate(_ id: String) async throws {
+    let _: ToolUpdateCancelResponse = try await post("v1/tool-updates", json: ToolUpdateAsk(what: "later", tool: id))
+  }
 }
 
-/// One quiet line shown when a newer signed GitHub release is available.
+/// A small owner-only popup shown when a newer signed GitHub release is available.
 struct UpdateLine: View {
   @Environment(Desk.self) private var d
-  let status: UpdateStatus
+  let status: UpdateStatus?
+  var tools: [ToolUpdateItem] = []
 
   var body: some View {
-    HStack(spacing: 10) {
-      Text(summaryText)
-        .font(.ui(size: 12))
-        .foregroundStyle(Theme.dim)
-        .lineLimit(1)
-        .truncationMode(.tail)
-      Spacer(minLength: 8)
-      Button("Update") { Task { await d.openUpdate() } }
-        .font(.ui(size: 12, weight: .semibold))
-        .foregroundStyle(Theme.paper)
-      Button("Later") { Task { await d.dismissUpdate() } }
-        .font(.ui(size: 12))
-        .foregroundStyle(Theme.dim)
+    VStack(alignment: .leading, spacing: 9) {
+      if let status {
+        Text("Crew \(status.available?.version ?? "") is here").font(.ui(size: 13, weight: .semibold))
+        let changes = Array((status.available?.changes ?? []).filter { !$0.isEmpty }.prefix(3))
+        if !changes.isEmpty { Text(changes.joined(separator: " · ")).font(.ui(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true) }
+        HStack { Spacer(); Button("Update") { Task { await d.openUpdate() } }.font(.ui(size: 12, weight: .semibold)); Button("Later") { Task { await d.dismissUpdate() } }.font(.ui(size: 12)).foregroundStyle(Theme.dim) }
+      }
+      ForEach(tools) { tool in
+        HStack(alignment: .top) {
+          Text("\(tool.name) \(tool.newest ?? "") is here. You have \(tool.version ?? "a version not known").")
+            .font(.ui(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+          Spacer(minLength: 4)
+          Button("Update") {
+            Task {
+              let message = await d.updateTool(tool.id)
+              if !message.isEmpty { d.error = message }
+            }
+          }.font(.ui(size: 12, weight: .semibold))
+          Button("Later") { Task { try? await d.client?.laterToolUpdate(tool.id); await d.loadToolUpdates() } }.font(.ui(size: 12)).foregroundStyle(Theme.dim)
+        }
+      }
     }
-    .padding(.horizontal, 16)
-    .frame(height: 30)
-    .background(Theme.raised.opacity(0.6))
-    .overlay(alignment: .bottom) {
-      Rectangle().fill(Theme.paper.opacity(0.08)).frame(height: 1)
-    }
-  }
-
-  private var summaryText: String {
-    let changes = status.available?.changes.filter { !$0.isEmpty }.prefix(3).joined(separator: ", ") ?? ""
-    if changes.isEmpty { return "New version: A newer version of Crew is ready." }
-    return "New version: \(changes)."
+    .padding(14).frame(width: 330, alignment: .leading).background(Theme.raised, in: RoundedRectangle(cornerRadius: 14))
+    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.paper.opacity(0.12)))
+    .shadow(color: .black.opacity(0.35), radius: 18, y: 7)
   }
 }
 
@@ -130,9 +159,50 @@ struct UpdatePromptSheet: View {
 }
 
 extension Desk {
+  func loadToolUpdates() async {
+    guard !demo, LocalCrew.available, let client else { return }
+    if let next = try? await client.toolUpdates() { toolUpdateStatus = next }
+  }
+
+  func checkAllUpdates() async -> String {
+    let crew = await checkUpdateNow()
+    guard !demo, LocalCrew.available, let client else { return crew }
+    do { toolUpdateStatus = try await client.checkToolUpdates(); return crew }
+    catch { return error.localizedDescription }
+  }
+
+  func updateTool(_ id: String, wait: Bool = false) async -> String {
+    guard !demo, LocalCrew.available, let client else { return "Open Crew on this Mac to update a tool." }
+    do {
+      let result = try await client.applyToolUpdate(id, wait: wait)
+      if result.status == "busy", !wait {
+        ask(result.message ?? "This tool is working. Update when it is done?") {
+          self.toolUpdateWaiting = id
+          Task {
+            let message = await self.updateTool(id, wait: true)
+            self.toolUpdateWaiting = nil
+            if !message.isEmpty { self.error = message }
+          }
+        }
+        return ""
+      }
+      if !result.ok { toolManualCommand = result.command }
+      toolUpdateStatus = try await client.toolUpdates()
+      if result.ok { toolModelRefresh += 1 }
+      return result.message ?? "Update finished."
+    } catch { return error.localizedDescription }
+  }
+
+  func cancelWaitingToolUpdate() async {
+    guard let id = toolUpdateWaiting, let client else { return }
+    try? await client.cancelToolUpdate(id)
+    toolUpdateWaiting = nil
+  }
+
   func loadUpdate() async {
     guard !demo, LocalCrew.available, let client else { return }
     if let next = try? await client.updateStatus() { updateStatus = next }
+    await loadToolUpdates()
   }
 
   func checkUpdateNow() async -> String {

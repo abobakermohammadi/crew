@@ -39,6 +39,16 @@ const VALID_KEY = /^[0-9a-f]{130}$/;
 const BLOCKED = /^\/v1\/(?:accounts|logins|plugins|chief|session|telegram|devices|setup|machine|browser|pc|security)(?:\/|$)/;
 const cleanLabel = (raw) => String(raw || '').replace(/[\p{C}<>]/gu, '').trim().slice(0, 40) || 'Phone';
 
+/** The model and effort of a chat may be changed from the phone, and nothing else of its settings. */
+export function choosesModel(method, pathname, body) {
+  if (method !== 'POST' || pathname !== '/v1/session/config' || !body || typeof body !== 'object' || Array.isArray(body)) return false;
+  if (!Object.entries(body).every(([k, v]) => k === 'confirmHandoff' ? v === true :
+      ['agent', 'harness', 'model', 'effort'].includes(k) && typeof v === 'string' && v.length <= 200)) return false;
+  if (!body.agent || !body.model) return false;
+  if (body.agent === 'chief') return !body.confirmHandoff;
+  return !Object.hasOwn(body, 'harness') ? !body.confirmHandoff : body.confirmHandoff === true;
+}
+
 /** Any field, at any depth, that would let an agent work without asking. */
 export function givesFreedom(value, depth = 0) {
   if (!value || typeof value !== 'object') return false;
@@ -110,7 +120,7 @@ export function createRelayGate({ credentials, dispatch, getApproval, projectDir
         throw new Error('Invalid request');
       }
       const parsed = new URL(reqPath, 'https://local.invalid');
-      if (parsed.origin !== 'https://local.invalid' || parsed.pathname !== reqPath.split('?')[0] || BLOCKED.test(parsed.pathname) || !isPairedPhoneRoute(method, parsed.pathname)) {
+      if (parsed.origin !== 'https://local.invalid' || parsed.pathname !== reqPath.split('?')[0] || (BLOCKED.test(parsed.pathname) && !choosesModel(method, parsed.pathname, body)) || !isPairedPhoneRoute(method, parsed.pathname)) {
         throw new Error('Do this on your computer');
       }
       let encoded;
@@ -133,6 +143,7 @@ export function createRelayGate({ credentials, dispatch, getApproval, projectDir
       // A phone never gives an agent more freedom than "Ask me": a chat that asks nothing would go around the rule above.
       // Rooms spend for hours: starting one and changing the rules of all stays on the computer. Watching and writing in one is fine.
       if (method === 'POST' && /^\/v1\/rooms(?:\/rules)?$/.test(parsed.pathname)) throw new Error('Do this on your computer');
+      if (method === 'POST' && parsed.pathname === '/v1/projects/start' && body?.folder !== undefined) throw new Error('Choose the folder on your computer');
       if (method === 'POST' && givesFreedom(body)) throw new Error('Choose this on your computer');
       const sent = method === 'POST' && parsed.pathname === '/v1/projects/start' && body?.mode !== 'plan' ? { ...body, mode: 'ask' } : body;
 

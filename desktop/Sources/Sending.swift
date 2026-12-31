@@ -38,7 +38,7 @@ extension Desk: OutgoingRoute {
     let job: String
     do {
       job = try await client.startSession(project: new.project, place: new.place, pick: new.pick, task: client.notePrompt(message),
-                                          confirmCloud: new.confirmCloud, requestId: message.id, mode: new.mode, account: new.account)
+                                          confirmCloud: new.confirmCloud, requestId: message.id, mode: new.mode, account: new.account, folder: new.folder)
     } catch let e as CrewError where e.code == "account_out" && e.better != nil {
       offers[message.id] = e.better
       throw e

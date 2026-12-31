@@ -22,11 +22,13 @@ struct PlusButton: View {
   var help = "Attach a picture or file"
   /// With it, plus is a small menu; without it, a plain button.
   var connector: (() -> Void)? = nil
+  var createFile: (() -> Void)? = nil
   let action: () -> Void
   var body: some View {
     if let connector {
       Menu {
         Button("Add files…", action: action)
+        if let createFile { Button("Create a file…", action: createFile) }
         Button("Add a connector…", action: connector)
       } label: { FootIcon("plus") }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(help).accessibilityLabel("Add")
     } else {
@@ -67,6 +69,20 @@ extension Desk {
     panel.prompt = "Add"
     guard panel.runModal() == .OK else { return }
     drafts[key] = Self.adding(panel.urls.map(\.path), to: drafts[key] ?? "")
+  }
+  /// Makes only a new file chosen in the save panel; existing files are never replaced.
+  func createFile(_ key: String) {
+    let panel = NSSavePanel()
+    panel.canCreateDirectories = true
+    panel.prompt = "Create"
+    panel.message = "Choose where to create your new file."
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    do {
+      try Data().write(to: url, options: .withoutOverwriting)
+      drafts[key] = Self.adding([url.path], to: drafts[key] ?? "")
+    } catch {
+      self.error = "Could not create the file. Choose a new name or another folder."
+    }
   }
   nonisolated static func adding(_ paths: [String], to text: String) -> String {
     let added = paths.map { $0.contains(" ") ? "\"\($0)\"" : $0 }.joined(separator: " ")

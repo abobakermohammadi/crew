@@ -70,6 +70,8 @@ enum Panel: Equatable {
   var revealChat: String?
   var lines = [String: LineCount]()
   var alfredPose: AlfredState?
+  var alfredHome: AlfredHome = .inside { didSet { store?.set(alfredHome.rawValue, forKey: "alfredHome") } }
+  var alfredHiddenUntil = Date.distantPast { didSet { store?.set(alfredHiddenUntil, forKey: "alfredHiddenUntil") } }
   var alfredOnScreen = true { didSet { store?.set(alfredOnScreen, forKey: "alfredOnScreen") } }
   var alfredCorner = "br" { didSet { store?.set(alfredCorner, forKey: "alfredCorner") } }
   var alfredBubble: AlfredReaction?
@@ -154,6 +156,10 @@ enum Panel: Equatable {
   var hasSkills = false
   var isRepoOwner = false
   var updateStatus: UpdateStatus?
+  var toolUpdateStatus: ToolUpdateStatus?
+  var toolUpdateWaiting: String?
+  var toolManualCommand: String?
+  var toolModelRefresh = 0
   var updatePrompt: String?
   /// Whether the page has room for the cards beside the chat, and whether they are shown over the button.
   var cardsFit = true
@@ -316,6 +322,8 @@ enum Panel: Equatable {
       pinned = Set(store.stringArray(forKey: "pinned") ?? [])
       profilePicture = store.data(forKey: "profilePicture")
       hiddenCards = Set(store.stringArray(forKey: "hiddenCards") ?? [])
+      alfredHome = store.string(forKey: "alfredHome").flatMap(AlfredHome.init(rawValue:)) ?? ((store.object(forKey: "alfredOnScreen") as? Bool == false) ? .nowhere : .inside)
+      alfredHiddenUntil = store.object(forKey: "alfredHiddenUntil") as? Date ?? .distantPast
       alfredOnScreen = store.object(forKey: "alfredOnScreen") as? Bool ?? true
       alfredCorner = AlfredCorner.valid(store.string(forKey: "alfredCorner"))
       modes = store.dictionary(forKey: "chatModes") as? [String: String] ?? [:]
@@ -409,7 +417,7 @@ enum Panel: Equatable {
   func showAlfredReactionIfReady() {
     let typing = NSApp.keyWindow?.firstResponder is NSTextView || NSApp.keyWindow?.firstResponder is NSTextField
     let visibleApproval = pending != nil || settings != nil || pictures != nil || (selected.map { a in state.approvals.contains { $0.agentId == a.id || $0.id == a.approvalId } } ?? false)
-    guard alfredOnScreen,
+    guard alfredHome == .inside && alfredOnScreen,
           let next = alfredReactions.take(now: Date(), typing: typing, quiet: alfredQuietToday, cardVisible: visibleApproval) else { return }
     alfredBubble = next
     alfredBubbleTimer?.cancel()

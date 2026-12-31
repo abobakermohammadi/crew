@@ -10,6 +10,8 @@ import { Readable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createOwnerMessages } from './owner-messages.mjs';
 import { createUpdater } from './update.mjs';
+import { createToolUpdates } from './tool-updates.mjs';
+import { defaultResolver } from './projects/cli.mjs';
 import { readForks } from './projects/fork.mjs';
 import { createAccountHomes } from './accounthomes.mjs';
 import { createActions } from './actions.mjs';
@@ -455,6 +457,15 @@ export async function start(env = process.env, opts = {}) {
     },
     ...(opts.update || {}),
   });
+  const toolUpdates = opts.toolUpdates ?? createToolUpdates({
+    resolveCli: opts.resolveToolCli ?? defaultResolver({ env, home: config.home }), env, configDir: config.dir,
+    isBusy: async (id) => {
+      const snap = await state.current();
+      const names = { claude: ['claude', 'claude code'], codex: ['codex'], antigravity: ['antigravity', 'agy'], opencode: ['opencode', 'open code'] }[id] || [id];
+      return (snap?.agents || []).filter((a) => a.state === 'working' && [a.tool, a.agent, a.harness, a.kind].some((v) => names.includes(String(v || '').toLowerCase()))).length;
+    },
+    ...(opts.toolUpdateOptions || {}),
+  });
   routes = {
     'GET /v1/state': (req, q, signal) => state.read({ since: q.get('since'), wait: seconds(q), signal }),
     'GET /v1/state/older': () => (deck.older ? deck.older() : { sessions: [] }),
@@ -699,6 +710,16 @@ export async function start(env = process.env, opts = {}) {
       if (b.do === 'later') return updater.later();
       if (b.do === 'apply') return updater.apply({ wait: b.wait === true });
       throw new Failure(400, 'Say check, later or apply.');
+    },
+    'GET /v1/tool-updates': async (req) => (ownApp(req), toolUpdates.status()),
+    'POST /v1/tool-updates': async (req) => {
+      ownApp(req);
+      const b = await json(req, 1024);
+      if (b.do === 'check') return toolUpdates.check();
+      if (b.do === 'apply' && typeof b.tool === 'string') return toolUpdates.apply(b.tool, { wait: b.wait === true });
+      if (b.do === 'cancel' && typeof b.tool === 'string') return { ok: toolUpdates.cancel(b.tool) };
+      if (b.do === 'later' && typeof b.tool === 'string') return { ok: toolUpdates.later(b.tool) };
+      throw new Failure(400, 'Say check, or apply with a tool name.');
     },
     'POST /v1/voice': async (req, q) => {
       if (!/^audio\//.test(req.headers['content-type'] || '')) throw new Failure(415, 'Send the recording as audio.');

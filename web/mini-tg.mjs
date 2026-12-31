@@ -4,6 +4,7 @@ export const CREW_BLACK = '#171717';
 export function createTelegramBridge(win = globalThis.window) {
   let backHandler = null;
   let initialized = false;
+  const insets = { safe_area_changed: {}, content_safe_area_changed: {} };
   const root = win?.document?.documentElement;
   const post = (eventType, eventData = {}) => {
     const message = JSON.stringify({ eventType, eventData });
@@ -17,9 +18,11 @@ export function createTelegramBridge(win = globalThis.window) {
     if (typeof data === 'string') { try { data = JSON.parse(data); } catch { return; } }
     if (type === 'back_button_pressed') backHandler?.();
     if (type === 'safe_area_changed' || type === 'content_safe_area_changed') {
-      for (const edge of ['top', 'bottom']) {
+      for (const edge of ['top', 'bottom', 'left', 'right']) {
         const n = Number(data?.[edge]);
-        if (Number.isFinite(n) && n >= 0 && n <= 500) root?.style.setProperty(`--safe-${edge}`, `${n}px`);
+        if (Number.isFinite(n) && n >= 0 && n <= 500) insets[type][edge] = n;
+        const total = (insets.safe_area_changed[edge] || 0) + (insets.content_safe_area_changed[edge] || 0);
+        root?.style.setProperty(`--safe-${edge}`, `${total}px`);
       }
     }
   };

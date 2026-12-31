@@ -110,7 +110,7 @@ import SwiftUI
         composer
         footer
       }.overlay(alignment: .bottomTrailing) {
-        if !controls.isEmpty { ModelPopup(picker: picker).padding(.bottom, 34).transition(.scale(scale: 0.97, anchor: .bottomTrailing).combined(with: .opacity)) }
+        if !controls.isEmpty { ModelPopup(picker: picker, chatAccount: a.isChief ? nil : a).padding(.bottom, 34).transition(.scale(scale: 0.97, anchor: .bottomTrailing).combined(with: .opacity)) }
       }.frame(maxWidth: Look.field).padding(.horizontal, Look.air - 18).padding(.bottom, 18)
         .animation(still ? nil : .spring(duration: 0.22, bounce: 0), value: controls)
     }
@@ -246,7 +246,7 @@ import SwiftUI
           .mentionKeys(mention, typed, write: { d.type($0, in: a.id); focus = true })
       } plus: {
         if !a.isChief && a.kind != .antigravity { PlusButton(connector: d.sameMac ? { d.openAddConnector() } : nil) { d.attach(a.id) }.disabled(d.busy) }
-        else if d.sameMac { PlusButton(help: "Add a file or folder to the message", connector: { d.openAddConnector() }) { d.addPaths(a.id); focus = true }.disabled(d.busy) }
+        else if d.sameMac { PlusButton(help: "Add a file or folder to the message", connector: { d.openAddConnector() }, createFile: { d.createFile(a.id) }) { d.addPaths(a.id); focus = true }.disabled(d.busy) }
       } actions: {
         MicButton(voice: voice, id: a.id)
         SendOrStop(a: a, ready: valid, send: { voice.stop(); d.send(a) }, steer: { voice.stop(); d.commandReturn(a) })
@@ -279,7 +279,7 @@ import SwiftUI
     } model: {
       Button { if controls.isEmpty { controls = "model" } else { closePicker() } } label: {
         FootLabel(icon: nil, text: [Desk.nice(a.model) ?? (a.isChief ? "Model" : a.tool), Look.dial ? a.effort : a.effort?.capitalized].compactMap(\.self).joined(separator: Look.dial ? ", " : " · "), bright: true, kind: a.isChief ? nil : a.kind)
-      }.disabled(locked).help("Model and thinking effort")
+      }.disabled(d.busy || a.offline == true || Outgoing.isProvisional(a.id)).help("Model and thinking effort")
     }.disabled(d.busy)
   }
 }

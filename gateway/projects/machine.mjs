@@ -490,14 +490,14 @@ export function createMachine({
     accounts,
     logins,
     /** A chat straight in a folder Crew has just made itself (android.mjs): no worktree, never full access. */
-    async startHere(dir, { harness, model, effort, account, task, requestId }) {
+    async startHere(dir, { harness, model, effort, account, task, requestId, mode: requestedMode, title: requestedTitle }) {
       const choice = pick(await harnesses.all(), { harness, model, effort });
       if (choice.why) throw new Failure(409, choice.why);
       const takes = harness === 'codex' || harness === 'claude';
       if (account && !(takes && logins.has(account))) throw new Failure(400, 'Choose Codex or Claude to use an account.');
       const own = account || (takes ? logins.pick(harness, {}) : undefined);
-      const mode = defaultMode(harness);
-      const title = 'Android app';
+      const mode = requestedMode || defaultMode(harness);
+      const title = requestedTitle || 'Android app';
       const go = async (env) => {
         if (!env && harness === 'claude' && live) {
           const r = await live.start({ cwd: dir, prompt: task, choice: choiceArgs(harness, choice), mode, name: title }).catch(() => null);

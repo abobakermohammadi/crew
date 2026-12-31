@@ -98,7 +98,7 @@ export function chatChoices({ accounts, defaults }, { kind, id }) {
   return { options, value };
 }
 
-export const chatChoice = ({ kind, id }, value) => ({ do: 'default', tool: kind, chat: id, account: value || null });
+export const chatChoice = ({ kind, id }, value) => ({ do: 'default', tool: kind, chat: id, account: value || null, useAll: value === 'auto' });
 
 export function chatAccount({ get, post }, agent) {
   const box = div('line');

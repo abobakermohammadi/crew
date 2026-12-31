@@ -35,6 +35,11 @@ test('Telegram bridge uses address data and authenticated web events', () => {
   assert.equal(back, 1);
   win.Telegram.WebView.receiveEvent('safe_area_changed', { top: 44 });
   assert.equal(props.get('--safe-top'), '44px');
+  win.Telegram.WebView.receiveEvent('content_safe_area_changed', { top: 35, bottom: 12 });
+  assert.equal(props.get('--safe-top'), '79px');
+  assert.equal(props.get('--safe-bottom'), '12px');
+  win.Telegram.WebView.receiveEvent('safe_area_changed', { top: -1 });
+  assert.equal(props.get('--safe-top'), '79px');
   bridge.haptic('success');
   assert.ok(calls.some(([m]) => m.eventType === 'web_app_trigger_haptic_feedback' && m.eventData.notification_type === 'success'));
 });
@@ -112,4 +117,28 @@ test('native Telegram receives web events without an SDK', () => {
   assert.ok(calls.some(([name]) => name === 'web_app_ready'));
   bridge.setBack(true, () => {});
   assert.ok(calls.some(([name, data]) => name === 'web_app_setup_back_button' && data.is_visible));
+});
+
+
+test('new chat uses the start job and requests Ask me; approvals stay on computer', () => {
+  const entry = fs.readFileSync(path.join(webDir, 'mini.mjs'), 'utf8');
+  const views = fs.readFileSync(path.join(webDir, 'mini-views.mjs'), 'utf8');
+  const start = entry.slice(entry.indexOf('  async startNewChat()'), entry.indexOf('  async sayInRoom('));
+  assert.match(start, /mode: 'ask'/);
+  assert.match(start, /jobs\?id=/);
+  assert.match(start, /start-files/);
+  assert.match(views, /What are we building\?/);
+  const card = views.slice(views.indexOf('export function requestCard('), views.indexOf('export function homeView('));
+  assert.doesNotMatch(card, /a\.plan \? 'Build it' : 'Allow'/);
+  assert.match(card, /Allow this on your computer/);
+});
+
+test('new chat draft saves while typing and project rows use one state label', () => {
+  const entry = fs.readFileSync(path.join(webDir, 'mini.mjs'), 'utf8');
+  const views = fs.readFileSync(path.join(webDir, 'mini-views.mjs'), 'utf8');
+  const composer = views.slice(views.indexOf('export function newChatView('), views.indexOf('export function roomsView('));
+  assert.match(composer, /area\.oninput = \(\) => \{[\s\S]*?nc\.task = area\.value;[\s\S]*?app\.saveNewChat\(\)/);
+  assert.match(views, /function sessionState\(a\)/);
+  assert.match(views, /a\.project, sessionState\(a\)/);
+  assert.match(entry, /saveNewChat\(\) \{[\s\S]*?localStorage\.setItem\('crew-mini-new'/);
 });

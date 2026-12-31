@@ -38,6 +38,7 @@ let toastTimer;
 
 const tg = createTelegramBridge(window);
 tg.init();
+if (tg.getInitData?.()) document.documentElement.dataset.telegram = '1';
 const api = createMiniApi({ isDemo, tg });
 
 function toast(msg) {
@@ -46,6 +47,9 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastBox.classList.remove('show'), 3600);
 }
+
+let savedNew = {};
+try { savedNew = JSON.parse(localStorage.getItem('crew-mini-new') || '{}'); } catch {}
 
 const app = {
   api,
@@ -63,7 +67,11 @@ const app = {
   reqStates: new Map(),
   drafts: new Map(),
   pages: new Map(),
-  newChat: { projectId: '', place: 'mac', harness: 'claude', task: '', starting: false, error: '', jobLine: '' },
+  newChat: { projectId: '', noProject: false, place: 'mac', harness: 'claude', model: '', effort: '', task: '', ...savedNew, starting: false, error: '', jobLine: '' },
+  expandedProjects: new Set(),
+  harnesses: [],
+  focusNew: false,
+  saveNewChat() { const { projectId, noProject, place, harness, model, modelName, effort, task } = this.newChat; savedNew = { projectId, noProject, place, harness, model, modelName, effort, task }; try { localStorage.setItem('crew-mini-new', JSON.stringify(savedNew)); } catch {} },
   welcomeReplay: false,
   welcomeName: '',
   welcomeTalk: null,
@@ -117,12 +125,14 @@ const app = {
     } else {
       this.stack.push({ page, id: opts.id || '' });
     }
+    if (page === 'new') this.focusNew = true;
     this.ensureLoaded(page, opts.id || '');
     this.render();
   },
   back() {
     if (this.modal) {
       this.modal = null;
+      if (this.current().page === 'new') this.focusNew = true;
       this.render();
       return;
     }
@@ -244,7 +254,10 @@ const app = {
         const r = await api.get(`chat?agent=${encodeURIComponent(id)}&limit=80`);
         return r.messages || [];
       },
-      (v) => (this.data.chats[id] = v),
+      (v) => {
+        const pending = (this.data.chats[id] || []).filter((m) => m.startingMessage);
+        this.data.chats[id] = [...pending.filter((m) => !v.some((item) => item.role === 'you' && item.text === m.text)), ...v];
+      },
     );
   },
   loadChief() {
@@ -264,7 +277,12 @@ const app = {
       async () => (isDemo ? { projects: api.demoData.projects } : api.get('projects')),
       (v) => {
         this.data.projects = v.projects || [];
+        if (!this.newChat.noProject && !this.data.projects.some((p) => p.id === this.newChat.projectId)) {
+          this.newChat.projectId = this.data.projects[0]?.id || '';
+          this.saveNewChat();
+        }
         if (isDemo) this.data.projectOptions = api.demoData.projectOptions;
+        if (this.current().page === 'new') this.loadNewOptions();
       },
     );
   },
@@ -341,7 +359,10 @@ const app = {
     if (forceLoading || forceError) return;
     if (page === 'chat' && id && !this.data.chats[id]) this.loadChat(id);
     if (page === 'alfred' && !this.data.chief) this.loadChief();
-    if (page === 'new' && !this.data.projects) this.loadProjects();
+    if (page === 'new') {
+      if (!this.data.projects) this.loadProjects();
+      this.loadNewOptions();
+    }
     if (page === 'rooms' && !this.data.rooms) this.loadRooms();
     if (page === 'room' && id && this.data.roomDetail?.room?.id !== id) this.loadRoom(id);
     if (page === 'usage' && !this.data.tools) this.loadLimits();
@@ -354,6 +375,32 @@ const app = {
       if (!this.data.tools) this.loadLimits();
       if (!this.data.rooms) this.loadRooms();
     }
+  },
+  async loadNewOptions() {
+    if (isDemo) {
+      this.harnesses = [{ id: 'claude', name: 'Claude', ready: true, models: [{ id: 'opus', name: 'Opus', effort: 'high', efforts: ['low', 'medium', 'high', 'max'] }, { id: 'sonnet', name: 'Sonnet', effort: 'medium', efforts: ['low', 'medium', 'high'] }] }, { id: 'codex', name: 'Codex', ready: true, models: [{ id: 'gpt-5.4', name: 'GPT-5.4', effort: 'high', efforts: ['low', 'medium', 'high'] }] }];
+      if (!this.newChat.model) Object.assign(this.newChat, { model: 'opus', modelName: 'Opus', effort: 'high' });
+      return;
+    }
+    const place = this.newChat.place;
+    const projectId = this.newChat.projectId;
+    try {
+      const [h, options] = await Promise.all([api.get(`harnesses?place=${encodeURIComponent(place)}`), projectId ? api.get(`projects/options?id=${encodeURIComponent(projectId)}`) : Promise.resolve({ places: [{ place: 'mac', ok: true }] })]);
+      if (place !== this.newChat.place || projectId !== this.newChat.projectId) return;
+      this.harnesses = (h.harnesses || []).filter((x) => x.id !== 'api');
+      this.data.projectOptions = options;
+      if (!savedNew.harness && options.last) Object.assign(this.newChat, options.last);
+      if (!this.harnesses.some((x) => x.id === this.newChat.harness && x.ready)) { const first = this.harnesses.find((x) => x.ready); if (first) this.newChat.harness = first.id; }
+      const chosen = this.harnesses.find((x) => x.id === this.newChat.harness && x.ready);
+      if (chosen?.models?.length && !chosen.models.some((model) => model.id === this.newChat.model)) {
+        const model = chosen.models[0];
+        this.newChat.model = model.id;
+        this.newChat.modelName = model.name;
+        this.newChat.effort = model.effort || model.efforts?.[0] || '';
+        this.saveNewChat();
+      }
+      if (this.current().page === 'new') this.render();
+    } catch { /* Keep the draft usable while offline. */ }
   },
   updateSendButton(agentId) {
     const b = root.querySelector(`[data-send-btn="${agentId}"]`);
@@ -377,6 +424,7 @@ const app = {
       const base64 = dataUrl.split(',')[1] || '';
       d.files.push({ name: file.name, type: file.type || 'application/octet-stream', data: base64 });
     }
+    if (agentId === 'new') this.newChat.requestId = '';
     this.render();
   },
   async toggleVoice(agentId, isAlfred) {
@@ -403,10 +451,11 @@ const app = {
           return this.render();
         }
         try {
-          const r = await api.postAudio(`voice?agent=${encodeURIComponent(isAlfred ? 'chief' : agentId)}`, blob);
+          const r = await api.postAudio(agentId === 'new' ? 'voice' : `voice?agent=${encodeURIComponent(isAlfred ? 'chief' : agentId)}`, blob);
           if (r?.text) {
             const d = this.draftOf(agentId);
             d.text = [d.text, r.text].filter(Boolean).join(' ');
+            if (agentId === 'new') { this.newChat.task = [this.newChat.task, r.text].filter(Boolean).join(' '); this.saveNewChat(); }
           }
           toast('Voice transcribed.');
         } catch (err) {
@@ -506,35 +555,48 @@ const app = {
     }
     this.render();
   },
+  async loadStats() {
+    if (isDemo) return;
+    try {
+      this.data.stats = await api.get('stats');
+      // Not while somebody types: the field would lose its place.
+      if (this.stack.at(-1)?.page === 'new' && !this.newChat.task) this.render();
+    } catch {
+      this.statsAsked = false;
+    }
+  },
   async startNewChat() {
     const nc = this.newChat;
-    if (!nc.task.trim()) return toast('Describe a task first.');
-    nc.starting = true;
-    nc.error = '';
-    nc.jobLine = 'Starting…';
+    const text = nc.task.trim();
+    if (!text || nc.starting) return;
+    nc.starting = true; nc.error = ''; nc.jobLine = 'Starting…';
     this.render();
     try {
-      if (isDemo) {
-        nc.starting = false;
-        nc.jobLine = '';
-        nc.task = '';
-        return this.go('chat', { id: '0' });
+      const draft = this.draftOf('new');
+      const requestId = nc.requestId || (nc.requestId = makeRequestId());
+      let id;
+      if (isDemo) id = 'mini-new-demo';
+      else {
+        if (!nc.projectId && nc.place !== 'mac') throw new Error('A chat without a project starts on this computer.');
+        if (draft.files.length && nc.place !== 'mac') throw new Error('Photos for a new chat are available on this Mac.');
+        const paths = draft.files.length ? (await api.post('start-files', { attachments: draft.files })).paths : [];
+        const task = paths.length ? `${text}\n\nAttached files (open them):\n${paths.join('\n')}` : text;
+        const res = await api.post('projects/start', { id: nc.projectId, place: nc.place, harness: nc.harness, model: nc.model || undefined, effort: nc.effort || undefined, mode: 'ask', task, requestId });
+        if (res.agentId) id = res.agentId;
+        else if (res.job) {
+          let job;
+          do { job = await api.get(`jobs?id=${encodeURIComponent(res.job)}&wait=10`); } while (job.state === 'running');
+          if (job.state !== 'done') { nc.requestId = ''; throw new Error(job.error || 'Could not start the chat.'); }
+          id = job.agentId;
+        }
+        if (!id) throw new Error('The chat started, but could not be opened yet. Check your computer.');
       }
-      const res = await api.post('projects/start', {
-        project: nc.projectId,
-        place: nc.place,
-        harness: nc.harness,
-        task: nc.task.trim(),
-        requestId: makeRequestId(),
-      });
-      if (res.agentId) return this.go('chat', { id: res.agentId });
-      nc.jobLine = res.line || 'Started on your computer.';
-    } catch (err) {
-      nc.error = err.message;
-    } finally {
-      nc.starting = false;
-      this.render();
-    }
+      this.data.chats[id] = [{ role: 'you', text, at: Date.now(), startingMessage: true }];
+      nc.task = ''; nc.requestId = ''; draft.files = []; this.saveNewChat();
+      this.go('chat', { id });
+      if (!isDemo) this.loadChat(id);
+    } catch (err) { nc.error = err.message; }
+    finally { nc.starting = false; nc.jobLine = ''; this.render(); }
   },
   async sayInRoom(roomId) {
     const text = (this.roomDraft || '').trim();
@@ -637,11 +699,26 @@ const app = {
     if (!this.modal) return null;
     const close = () => {
       this.modal = null;
+      if (this.current().page === 'new') this.focusNew = true;
       this.render();
     };
     const m = this.modal;
     let body = null;
-    if (m.kind === 'info') {
+    if (['newProject', 'newPlace', 'newModel'].includes(m.kind)) {
+      const nc = this.newChat;
+      const choice = (label, selected, fn) => { const b = el('button', 'mini-list-row', `${label}${selected ? ' ✓' : ''}`); b.type = 'button'; b.onclick = () => { fn(); nc.requestId = ''; this.saveNewChat(); close(); }; return b; };
+      if (m.kind === 'newProject') body = [el('h3', 'mini-headline', 'Project'), choice('No project', !nc.projectId, () => { nc.projectId = ''; nc.noProject = true; nc.place = 'mac'; this.loadNewOptions(); }), ...((this.data.projects || []).map((p) => choice(p.name, p.id === nc.projectId, () => { nc.projectId = p.id; nc.noProject = false; this.loadNewOptions(); })))];
+      if (m.kind === 'newPlace') body = [el('h3', 'mini-headline', 'Computer'), ...((this.data.projectOptions?.places || [{ place: 'mac', ok: true }]).filter((p) => p.place !== 'cloud').map((p) => { const b = choice(p.place === 'windows' ? 'Windows PC' : 'This Mac', nc.place === p.place, () => { nc.place = p.place; this.loadNewOptions(); }); b.disabled = !p.ok; return b; }))];
+      if (m.kind === 'newModel') {
+        const list = this.harnesses.filter((h) => h.ready);
+        const current = list.flatMap((h) => (h.models || []).map((model) => ({ h, model }))).find(({ h, model }) => h.id === nc.harness && model.id === nc.model);
+        const efforts = current?.model.efforts || [];
+        const slider = el('input'); slider.type = 'range'; slider.min = '0'; slider.max = String(Math.max(0, efforts.length - 1)); slider.value = String(Math.max(0, efforts.indexOf(nc.effort))); slider.setAttribute('aria-label', 'Thinking effort');
+        slider.oninput = () => { nc.effort = efforts[Number(slider.value)]; nc.requestId = ''; effortLabel.textContent = nc.effort; this.saveNewChat(); };
+        const effortLabel = el('span', 'mini-small', nc.effort || current?.model.effort || '');
+        body = [el('h3', 'mini-headline', 'Model'), ...list.flatMap((h) => [el('div', 'mini-small', h.name), ...(h.models || []).map((model) => { const b = choice(model.name, nc.harness === h.id && nc.model === model.id, () => {}); b.onclick = () => { nc.harness = h.id; nc.model = model.id; nc.modelName = model.name; nc.requestId = ''; nc.effort = model.effort || model.efforts?.[0] || ''; this.saveNewChat(); this.render(); }; return b; })]), !list.length ? el('span', 'mini-small', 'Models are unavailable. Check your computer.') : null, efforts.length ? div('mini-stack', el('div', '', 'Thinking effort'), effortLabel, slider) : null];
+      }
+    } else if (m.kind === 'info') {
       body = [el('h3', 'mini-headline', m.title), el('p', 'mini-small', m.text)];
     } else if (m.kind === 'planNode') {
       const n = m.node;
@@ -694,31 +771,61 @@ const app = {
         close();
       };
     } else if (m.kind === 'model') {
-      const a = (this.data.state?.agents || []).find((x) => x.id === m.agentId);
-      const b1 = el('button', 'mini-pill', 'Ask me');
-      const b2 = el('button', 'mini-pill', 'Edits are fine');
-      const b3 = el('button', 'mini-pill warn', 'Full access');
-      b1.onclick = () => { toast('Permissions: Ask me'); close(); };
-      b2.onclick = () => { toast('Permissions: Edits are fine'); close(); };
-      b3.onclick = () => {
-        this.modal = { kind: 'fullAccess', agentId: m.agentId };
+      const a = (this.data.state?.agents || []).find((x) => x.id === m.agentId), alfred = m.agentId === 'chief';
+      if (!isDemo && !m.asked) {
+        m.asked = true;
+        m.loading = true;
+        const place = a?.where === 'pc' ? 'windows' : 'mac';
+        const load = async () => {
+          try {
+            for (let attempt = 0; attempt < 5; attempt++) {
+              const r = await api.get(`harnesses?place=${place}`);
+              m.harnesses = r?.harnesses || [];
+              if (!r?.looking) break;
+              await new Promise((resolve) => setTimeout(resolve, 800));
+            }
+          } catch {
+            m.error = true;
+          } finally {
+            m.loading = false;
+            if (this.modal === m) this.render();
+          }
+        };
+        load();
+      }
+      const tool = String(a?.kind === 'other' ? a?.tool || '' : a?.kind || a?.tool || '').toLowerCase();
+      const all = isDemo ? this.harnesses : m.harnesses || [];
+      const available = all.filter((h) => h.ready);
+      const currentTool = all.find((h) => tool && (tool.includes(h.id) || String(h.name).toLowerCase().includes(tool)))?.id;
+      const list = alfred || currentTool ? available : [] ;
+      const now = list.flatMap((h) => (h.models || []).map((x) => ({ h, x }))).find(({ h, x }) => (!m.harness || h.id === m.harness) && (x.id === (m.model ?? a?.model) || (!m.model && x.name === (a?.modelName || a?.model))));
+      const save = async (h, x, effort) => {
+        try {
+          const handoff = !alfred && h.id !== currentTool;
+          if (handoff && !window.confirm(`Continue with ${h.name}? Crew starts a new chat with a summary of this one. Your current chat stays.`)) return;
+          const result = !isDemo ? await api.post('session/config', { agent: m.agentId, ...(alfred || handoff ? { harness: h.id } : {}), ...(handoff ? { confirmHandoff: true } : {}), model: x.id, ...(effort ? { effort } : {}) }) : {};
+          if (handoff) {
+            if (result?.agentId) { this.modal = null; this.go('chat', { id: result.agentId }); this.loadChat(result.agentId); }
+            else toast('Started a new chat. Open it from Chats.');
+            return;
+          }
+          m.harness = h.id;
+          m.model = x.id;
+          m.effort = effort;
+          toast(`${x.name}${effort ? ', ' + effort : ''}. From the next message on.`);
+        } catch (err) {
+          toast(err.message);
+        }
         this.render();
       };
+      const effort = m.effort || a?.effort || now?.x.effort || '';
       body = [
-        el('h3', 'mini-headline', a?.modelName || 'Model and permissions'),
-        el('span', 'mini-small', 'Choose how this chat asks before running commands.'),
-        div('mini-stack', b1, b2, b3),
-      ];
-    } else if (m.kind === 'fullAccess') {
-      const cancel = el('button', 'mini-pill', 'Cancel');
-      const yes = el('button', 'mini-pill warn', 'Full access');
-      cancel.onclick = close;
-      yes.onclick = () => { toast('Full access requires confirmation on your computer.'); close(); };
-      body = [
-        el('h3', 'mini-headline', 'Full access?'),
-        el('p', 'mini-small', 'This chat runs commands and changes files without asking you.'),
-        row(gap(), cancel, yes),
-      ];
+        el('h3', 'mini-headline', 'Model'),
+        !alfred && currentTool ? el('p', 'mini-small', 'Changing tools starts a new chat with a summary.') : null,
+        now?.x.efforts?.length ? div('mini-row-wrap', now.x.efforts.map((e) => { const b = el('button', e === effort ? 'mini-pill primary' : 'mini-pill', e); b.type = 'button'; b.onclick = () => save(now.h, now.x, e); return b; })) : null,
+        ...list.flatMap((h) => [list.length > 1 ? el('div', 'mini-small', h.name) : null, ...(h.models || []).map((x) => { const b = el('button', 'mini-list-row', `${x.name}${now?.x === x ? ' ✓' : ''}`); b.type = 'button'; b.onclick = () => save(h, x, x.efforts?.includes(effort) ? effort : x.effort); return b; })]),
+        list.length ? null : el('p', 'mini-small', m.loading ? 'Asking your computer which models it has…' : m.error ? 'Could not load models. Close this menu and try again.' : 'No models available for this session on its computer.'),
+      ].filter(Boolean);
     } else if (m.kind === 'message') {
       const actions = [
         ['Copy', () => this.copyText(m.message.text || '', 'Copied.')],
@@ -796,7 +903,17 @@ const app = {
       ? div('mini-banner warn', el('span', '', 'Offline — showing last data. Allow is off.'))
       : null;
 
+    const oldScroll = root.querySelector('.mini-scroll, .mini-chat-scroll');
+    const scrollTop = oldScroll?.scrollTop || 0;
+    const oldPage = root.dataset.page;
+    const active = document.activeElement;
+    const keepFocus = page === 'new' && oldPage === page && active?.tagName === 'TEXTAREA' && !this.modal;
+    const selection = keepFocus ? [active.selectionStart, active.selectionEnd] : null;
     root.replaceChildren(banner || '', view, this.renderTabs() || '', this.renderModal() || '');
+    root.dataset.page = page;
+    if (oldPage === page) { const next = root.querySelector('.mini-scroll, .mini-chat-scroll'); if (next) next.scrollTop = scrollTop; }
+    if (page === 'new' && this.focusNew && !this.modal) { this.focusNew = false; root.querySelector('.mini-new-page textarea')?.focus({ preventScroll: true }); }
+    if (keepFocus) { const next = root.querySelector('.mini-new-page textarea'); next?.focus({ preventScroll: true }); if (next && selection) next.setSelectionRange(...selection); }
   },
 };
 
@@ -808,6 +925,8 @@ async function boot() {
     app.data.state = s.state;
     app.data.projects = s.projects;
     app.data.projectOptions = s.projectOptions;
+    if (!app.newChat.projectId && s.projects[0]) app.newChat.projectId = s.projects[0].id;
+    app.loadNewOptions();
     app.data.rooms = s.rooms;
     app.data.roomDetail = s.roomDetail;
     app.data.chats['0'] = s.chat;
@@ -846,6 +965,25 @@ async function boot() {
     }
     await api.signIn();
     await app.loadState();
+    let refreshing = false;
+    setInterval(async () => {
+      if (document.hidden || refreshing || !app.data.state || app.modal || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
+      refreshing = true;
+      try {
+        const next = await api.get('state');
+        if (JSON.stringify(next) !== JSON.stringify(app.data.state)) { app.data.state = next; app.offline = false; app.render(); }
+        else if (app.offline) { app.offline = false; app.render(); }
+        const current = app.current();
+        if (current.page === 'chat' && current.id) {
+          const result = await api.get(`chat?agent=${encodeURIComponent(current.id)}&limit=80`);
+          const messages = result.messages || [];
+          const pending = (app.data.chats[current.id] || []).filter((m) => m.startingMessage && !messages.some((item) => item.role === 'you' && item.text === m.text));
+          app.data.chats[current.id] = [...pending, ...messages];
+          if (app.current().page === 'chat' && app.current().id === current.id && !app.modal && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) app.render();
+        }
+      } catch { if (!app.offline) { app.offline = true; app.render(); } }
+      finally { refreshing = false; }
+    }, 15000);
     const w = await api.get('welcome?device=mini').catch(() => null);
     if (w) app.data.welcome = w;
     if (w?.status === 'welcome' && initialPage === 'home') {

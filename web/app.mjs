@@ -21,6 +21,7 @@ import { withActions, undo, hits, mark } from './messages.mjs';
 import { snapOrb, orbCentres, createReactionQueue, reactionChanges, startCards, messageBlocks, stepLine, quietTime } from './alfred-orb.mjs';
 
 const demo = new URLSearchParams(location.search).has('demo');
+const showDemoUpdates = demo && new URLSearchParams(location.search).has('updates');
 const d = demo
   ? (await import('./demo.mjs')).demo
   : { state: { agents: [], approvals: [] }, projects: [], rooms: [], machines: [], harnesses: [] };
@@ -29,6 +30,7 @@ const nav = document.querySelector('nav'),
 const drafts = new Map(),
   expanded = new Set(),
   sorted = new Set();
+const dismissedTools = new Set();
 let prefs = {},
   page = 'new',
   id = '',
@@ -51,6 +53,7 @@ let prefs = {},
   // Ctrl+F: {word, index} while the bar is open.
   find = null,
   updateInfo = null,
+  toolUpdateInfo = null,
   updateNote = '',
   updateBusy = false;
 let alfredOpen = false, alfredBubble = null, alfredBubbleTimer, alfredMenu = false, lastTypedAt = 0, orbMoved = false, orbDragging = false, chiefRev = null, rendering = false, alfredHopUntil = 0, alfredHopTimer = null, alfredSending = false, lastChiefState = null;
@@ -65,12 +68,67 @@ function triggerAlfredHop() {
     document.querySelectorAll('.alfred-orb[data-done="true"], .floatingFace[data-done="true"]').forEach((n) => delete n.dataset.done);
   }, 700);
 }
+if (showDemoUpdates) {
+  updateInfo = { currentVersion: '0.1.3', showLine: true, available: { version: '0.1.4', changes: ['Quieter notifications', 'Faster model picker', 'Clearer approvals'] } };
+  toolUpdateInfo = { updates: [
+    { id: 'codex', name: 'Codex', version: '0.177.4', newest: '0.178.0' },
+    { id: 'claude', name: 'Claude Code', version: '2.1.16', newest: '2.1.17' },
+  ], tools: [
+    { id: 'codex', name: 'Codex', version: '0.177.4', newest: '0.178.0', available: true, status: 'Update' },
+    { id: 'claude', name: 'Claude Code', version: '2.1.16', newest: '2.1.17', available: true, status: 'Update' },
+    { id: 'antigravity', name: 'Antigravity', version: '1.8.0', available: false, status: 'Newest version not known' },
+    { id: 'opencode', name: 'OpenCode', version: '1.2.0', available: false, status: 'Up to date' },
+  ] };
+}
 async function loadUpdate() {
   if (demo || !alone) return;
   try {
     updateInfo = await get('update');
+    toolUpdateInfo = await get('tool-updates');
     render();
   } catch {}
+}
+async function updateTool(toolId, wait = false) {
+  if (demo || !alone || updateBusy) return;
+  updateBusy = true;
+  let updated = false;
+  try {
+    if (!wait) {
+      const result = await post('tool-updates', { do: 'apply', tool: toolId });
+      updated = result.ok === true;
+      if (result.status === 'busy') {
+        const name = toolUpdateInfo?.tools?.find((x) => x.id === toolId)?.name || toolId;
+        const dlg = modal('Update ' + name, div('', el('p', '', result.message), row(gap(), button('Later', () => dlg.close(), 'on'), button('Update when done', () => { dlg.close(); updateTool(toolId, true); }, 'pill'))));
+      } else if (!result.ok && result.command) manualToolCommand(result.message, result.command);
+      else notice(result.message || 'Update finished.');
+    } else {
+      let cancelled = false;
+      const name = toolUpdateInfo?.tools?.find((x) => x.id === toolId)?.name || toolId;
+      const dlg = modal('Update ' + name, div('', el('p', '', `Waiting for ${name} to finish its chats.`), row(gap(), button('Cancel', async () => {
+        cancelled = true;
+        await post('tool-updates', { do: 'cancel', tool: toolId }).catch(() => {});
+        dlg.close();
+      }, 'on'))));
+      const result = await post('tool-updates', { do: 'apply', tool: toolId, wait: true });
+      updated = result.ok === true;
+      if (!cancelled) {
+        dlg.close();
+        if (!result.ok && result.command) manualToolCommand(result.message, result.command);
+        else notice(result.message || 'Update finished.');
+      }
+    }
+    toolUpdateInfo = await get('tool-updates');
+    if (updated) await loadModels();
+  } catch (e) { notice(e.message); }
+  updateBusy = false;
+  render();
+}
+function manualToolCommand(message, command) {
+  const box = el('code', '', command);
+  modal('Update result', div('', el('p', '', message || 'Run this command by hand.'), box, row(gap(), button('Copy', async () => {
+    await navigator.clipboard?.writeText(command).catch(() => {});
+    notice('Command copied.');
+  }, 'pill'))));
 }
 async function checkUpdateNow() {
   if (demo || !alone || updateBusy) return;
@@ -78,7 +136,10 @@ async function checkUpdateNow() {
   updateNote = 'Checking…';
   redraw(settingViews, needs);
   try {
-    updateInfo = await post('update', { do: 'check' });
+    [updateInfo, toolUpdateInfo] = await Promise.all([
+      post('update', { do: 'check' }),
+      post('tool-updates', { do: 'check' }),
+    ]);
     updateNote = updateInfo.available ? updateInfo.available.line : updateInfo.message || 'You have the latest version.';
   } catch (e) {
     updateNote = e.message;
@@ -322,12 +383,14 @@ const settingViews = {
   About: () => [
     el('p', '', 'Crew for Windows' + (updateInfo?.currentVersion ? ' ' + updateInfo.currentVersion : '')),
     el('p', '', 'Crew runs Claude Code, Codex and your other coding tools as they are, each with its own sign-in. It is not made by their makers.'),
-    alone && !demo && row(
+    (alone && !demo || showDemoUpdates) && row(
       button(updateBusy ? 'Checking…' : 'Check now', () => checkUpdateNow(), 'on'),
       updateInfo?.available && button('Update', () => applyUpdate(), 'pill'),
     ),
-    alone && !demo && (updateNote || updateInfo?.error) && el('p', updateInfo?.error && !updateNote ? 'warnText' : 'muted', updateNote || updateInfo.error),
-    alone && !demo && small('Updates come only from published GitHub Releases. Nothing about you is sent.'),
+    (alone && !demo || showDemoUpdates) && (updateNote || updateInfo?.error) && el('p', updateInfo?.error && !updateNote ? 'warnText' : 'muted', updateNote || updateInfo.error),
+    (alone && !demo || showDemoUpdates) && small('Updates come only from published GitHub Releases. Nothing about you is sent.'),
+    (alone && !demo || showDemoUpdates) && el('h2', '', 'Your tools'),
+    (alone && !demo || showDemoUpdates) && (toolUpdateInfo?.tools || []).map((t) => row(t.name, gap(), small(t.version || 'Version not known'), t.available ? button('Update', () => updateTool(t.id), 'pill') : t.status === 'Newest version not known' ? row(small(t.status), button('Update', () => updateTool(t.id), 'pill')) : small(t.status))),
     small('Licences of what Crew builds on are in the THIRD_PARTY files.'),
   ],
 };
@@ -420,6 +483,10 @@ function widget() {
       ),
     ),
   );
+  if (!s.sessions) {
+    box.append(small('No chats yet. Start one below and your work will show here.'));
+    return box;
+  }
   if (models)
     box.append(
       div(
@@ -465,7 +532,7 @@ function header(back, name, ...right) {
 }
 function rooms() {
   if (alone)
-    return shell(el('h1', '', 'Rooms'), el('p', '', 'Rooms need a sandbox that keeps the agents’ checks apart. Windows has none like the Mac’s, so rooms are off on this PC.'));
+    return shell(el('h1', '', 'Rooms'), el('p', '', 'Rooms are not available on this PC yet. You can still start chats with your coding tools here.'));
   const list = div();
   const search = searchBox('Find a room', draw);
   function draw() {
@@ -1408,12 +1475,24 @@ function render(reset = false) {
     main.prepend(
       div('lost banner', el('span', '', here('Can’t reach your Mac. Trying again…')), small(lost), button(page === 'room' ? 'Try again' : 'Try now', () => restart(), 'on')),
     );
-  if (alone && !demo && updateInfo?.showLine) {
-    const changes = (updateInfo.available?.changes || []).filter(Boolean).slice(0, 3).join(', ');
-    const text = 'New version: ' + (changes || 'A newer version of Crew is ready') + '.';
-    main.prepend(
-      div('note row', small(text), gap(), button('Update', () => applyUpdate(), 'on'), button('Later', () => dismissUpdate(), '')),
-    );
+  document.querySelector('.updatePopup')?.remove();
+  const foundToolUpdates = (toolUpdateInfo?.updates || []).filter((x) => !dismissedTools.has(x.id));
+  if ((alone && !demo || showDemoUpdates) && !typing && !document.querySelector('dialog') && !(main.querySelector('.asks')?.children.length) && (updateInfo?.showLine || foundToolUpdates.length)) {
+    const pop = div('updatePopup');
+    if (updateInfo?.showLine) {
+      const version = updateInfo.available?.version || '';
+      const changes = (updateInfo.available?.changes || []).filter(Boolean).slice(0, 3);
+      pop.append(div('updateHeading', `Crew ${version} is here`), changes.length ? small(changes.join(' · ')) : null,
+        row(gap(), button('Update', () => applyUpdate(), 'on'), button('Later', () => dismissUpdate(), '')));
+    }
+    for (const item of foundToolUpdates) pop.append(div('updateToolRow', div('', `${item.name} ${item.newest} is here. You have ${item.version}.`), row(gap(), button('Update', () => updateTool(item.id), 'on'), button('Later', async () => { dismissedTools.add(item.id); await post('tool-updates', { do: 'later', tool: item.id }).catch(() => {}); toolUpdateInfo = await get('tool-updates').catch(() => toolUpdateInfo); render(); }, ''))));
+    document.body.append(pop);
+    const popupRect = pop.getBoundingClientRect();
+    const overlaps = [...main.querySelectorAll('textarea,input')].some((field) => {
+      const r = field.getBoundingClientRect();
+      return r.width && r.height && r.left < popupRect.right && r.right > popupRect.left && r.top < popupRect.bottom && r.bottom > popupRect.top;
+    });
+    if (overlaps) pop.remove();
   }
   if (prefs.closed)
     main.prepend(
@@ -1901,12 +1980,17 @@ function modelLabel(h) {
     .join(', ');
 }
 async function chooseModel(h, a) {
+  if (!a && !demo) await loadModels();
   const list =
     a && !demo
       ? (await get('harnesses', { place: a.machine === d.machines[0]?.name ? 'mac' : 'windows' })).harnesses
       : d.harnesses;
   const dialog = modal('Model');
-  if (!list.length && d.harnessesLooking) dialog.append(small('Still looking…'));
+  if (!list.length) {
+    dialog.append(small(d.harnessesLooking ? 'Looking for tools…' : 'No tools are ready yet. Sign in or set one up, then choose a model.'));
+    return;
+  }
+  let choices = 0;
   for (const item of list) {
     if (a && a.id !== 'chief' && a.kind !== item.id) continue;
     dialog.append(el('h2', '', item.name));
@@ -1915,6 +1999,7 @@ async function chooseModel(h, a) {
       continue;
     }
     for (const m of item.models) {
+      choices++;
       const choose = async (effort) => {
         const selection = { harness: item.id, model: m.id, effort };
         if (a) await post('session/config', { agent: a.id, ...selection, scope: 'chat' });
@@ -1932,6 +2017,7 @@ async function chooseModel(h, a) {
       );
     }
   }
+  if (!choices) dialog.append(small('No models are available here yet.'));
 }
 async function changeMode(a) {
   const list = demo
@@ -2365,10 +2451,15 @@ function searchPage() {
     }, 300);
   }
   function draw() {
+    if (!query.trim()) {
+      result.replaceChildren(small('Search chats and projects by name.'));
+      inside.replaceChildren();
+      return;
+    }
     const found = agents().filter((a) =>
       [a.title, a.doing, a.project].join(' ').toLowerCase().includes(query.toLowerCase()),
     );
-    result.replaceChildren(...(found.length ? found.map(chatRow) : [small('No matching chats.')]));
+    result.replaceChildren(...(found.length ? found.map(chatRow) : [small('No matching chats or projects. Try another search.')]));
     deeper();
   }
   draw();

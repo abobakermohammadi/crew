@@ -200,6 +200,10 @@ test('the two clicks pass only for Crew on this PC alone', () => {
   assert.equal(routeFor('GET', '/v1/android', true), '/v1/android');
   for (const p of ['/v1/android', '/v1/share']) assert.equal(routeFor('POST', p, true), p);
   assert.equal(routeFor('GET', '/v1/android'), undefined);
+  assert.equal(routeFor('GET', '/v1/tool-updates', true), '/v1/tool-updates');
+  assert.equal(routeFor('POST', '/v1/tool-updates', true), '/v1/tool-updates');
+  assert.equal(routeFor('GET', '/v1/tool-updates'), undefined);
+  assert.equal(routeFor('POST', '/v1/tool-updates'), undefined);
   for (const p of ['/v1/android', '/v1/share']) assert.equal(routeFor('POST', p), undefined);
   assert.equal(routeFor('GET', '/v1/share', true), undefined);
 });

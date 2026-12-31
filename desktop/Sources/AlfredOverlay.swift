@@ -36,6 +36,11 @@ struct AlfredReaction: Equatable {
   private var events = [AlfredReaction]()
   private var keys = Set<String>()
   private var lastShown = Date.distantPast
+  func nextEligibleDate(now: Date) -> Date? {
+    guard !events.isEmpty else { return nil }
+    let date = lastShown.addingTimeInterval(60)
+    return date > now ? date : nil
+  }
   func add(_ new: [AlfredReaction]) {
     for event in new {
       let key = "\(event.kind.rawValue):\(event.chat):\(event.text)"
@@ -155,6 +160,7 @@ struct AlfredOverlay: View {
   @State private var drag = CGSize.zero
   @State private var moving = false
   @State private var menu = false
+  @State private var offerDesktop = false
   private var corner: AlfredCorner { AlfredCorner(rawValue: d.alfredCorner) ?? .br }
   private func blocked(in size: CGSize) -> [CGRect] {
     if d.selected?.isChief != true {
@@ -207,7 +213,13 @@ struct AlfredOverlay: View {
             .accessibilityElement(children: .contain).accessibilityLabel("Alfred chat")
         }
         Button {
-          if !moving { d.alfredFloatingOpen.toggle() }
+          if !moving {
+            d.alfredFloatingOpen.toggle()
+            if d.store?.object(forKey: "alfredDesktopOffered") == nil {
+              d.store?.set(true, forKey: "alfredDesktopOffered")
+              offerDesktop = true
+            }
+          }
         } label: {
           Bot(size: 44, pose: d.alfredPose ?? .idle).frame(width: 48, height: 48).contentShape(Circle())
         }.buttonStyle(.plain).accessibilityLabel("Open Alfred chat").accessibilityHint("Drag to move Alfred to another corner")
@@ -228,11 +240,9 @@ struct AlfredOverlay: View {
       }
       .opacity(snappedCorner == nil ? 0 : 1).allowsHitTesting(snappedCorner != nil)
       .onChange(of: snappedCorner) { _, value in if let value { d.alfredCorner = value.rawValue } }
-    }.task {
-      while !Task.isCancelled {
-        d.showAlfredReactionIfReady()
-        try? await Task.sleep(for: .seconds(1))
-      }
+    }.alert("Take me out of the window?", isPresented: $offerDesktop) {
+      Button("On the whole screen") { d.alfredHome = .desktop; d.alfredFloatingOpen = false }
+      Button("Keep me inside Crew", role: .cancel) {}
     }.allowsHitTesting(true)
   }
 }

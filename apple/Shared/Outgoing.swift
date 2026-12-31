@@ -14,6 +14,7 @@ struct NewChat: Equatable, Sendable {
     var mode: String? = nil
     var account: String? = nil
     var confirmCloud = false
+    var folder: String? = nil
 }
 
 struct OutgoingMessage: Identifiable, Equatable, Sendable {
