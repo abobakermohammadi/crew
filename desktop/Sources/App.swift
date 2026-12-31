@@ -71,7 +71,7 @@ import SwiftUI
           }
           Button(desk.bot) { instantly { desk.open("chief") } }.keyboardShortcut("j").disabled(desk.chief == nil)
           Button("Back") { instantly { desk.escape() } }.keyboardShortcut(.escape, modifiers: []).disabled(
-            desk.route.isEmpty && desk.panel == nil && !desk.panelOpen && desk.pictures == nil && desk.renaming == nil && desk.settings == nil)
+            desk.route.isEmpty && desk.panel == nil && !desk.panelOpen && desk.pictures == nil && desk.renaming == nil && desk.settings == nil && !desk.alfredFloatingOpen)
           Button("Switch appearance") { desk.cli.toggle() }.keyboardShortcut(
             "l", modifiers: [.command, .shift])
           Divider()
@@ -180,6 +180,12 @@ struct Root: View {
       }
     }
     .overlay { if let page = d.settings { SettingsWindow(page: page) } }
+    .overlay(alignment: .topLeading) {
+      if d.alfredOnScreen && d.selected?.isChief != true {
+        AlfredOverlay().environment(d).accessibilityHidden(d.settings != nil || d.pending != nil || d.pictures != nil)
+          .allowsHitTesting(d.settings == nil && d.pending == nil && d.pictures == nil)
+      }
+    }
     .overlay { if d.showingWelcome { WelcomeOverlay() } }
     .sheet(item: Binding(get: { d.sharing }, set: { d.sharing = $0 })) { ShareSheet(target: $0).environment(d) }
     .sheet(item: Binding(get: { d.sending }, set: { d.sending = $0 })) { SendCrewSheet(target: $0).environment(d) }

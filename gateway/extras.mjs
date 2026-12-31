@@ -172,6 +172,11 @@ export async function createExtras({ ownApp, modules = {}, config, state, action
           ownerMessages: actions.ownerMessages,
           chat: (query) => chat.read(query),
           feed: (query) => feed.page(query),
+          // What is left of every tool and account, for "usage". Names are masked already; no sign-in leaves here.
+          usage: async () => {
+            const [l, a] = await Promise.all([Promise.resolve(limits?.()).catch(() => null), Promise.resolve(projects?.accounts?.()).catch(() => null)]);
+            return l || a ? { tools: l?.tools || [], accounts: a?.accounts || [] } : null;
+          },
           // The listed projects, for a file the owner asks for on Telegram.
           folders: async () => {
             const [{ createDiscovery }, { createGit }] = await Promise.all([import('./projects/discover.mjs'), import('./projects/git.mjs')]);

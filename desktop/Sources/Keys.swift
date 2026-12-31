@@ -125,6 +125,7 @@ extension Desk {
 
   /// Escape closes what is open; twice within a second it stops the running answer.
   func escape(now: Date = .init()) {
+    if alfredFloatingOpen { alfredFloatingOpen = false; return }
     // The search bar lies on top: it goes first.
     if let on = ChatFind.shared.chat, on == route.last { return ChatFind.shared.close() }
     guard let chat = route.last.flatMap({ id in state.agents.first { $0.id == id } }), canStop(chat) else { return back() }

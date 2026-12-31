@@ -60,7 +60,15 @@ describe('picker', { concurrency: 3 }, () => {
   });
 
   it('harnesses: efforts sit on the model; config applies on resume or hands off', async (w, c) => {
-    const { harnesses } = await c.projects.harnesses('mac');
+    const first = await c.projects.harnesses('mac');
+    assert.deepEqual(first, { harnesses: [], looking: true });
+    let got = first;
+    for (let i = 0; i < 100 && got.looking; i++) {
+      await new Promise((r) => setTimeout(r, 25));
+      got = await c.projects.harnesses('mac');
+    }
+    assert.equal(got.looking, undefined);
+    const { harnesses } = got;
     assert.deepEqual(harnesses.map((h) => [h.id, h.ready]), [['claude', true], ['codex', true], ['antigravity', false]]);
     assert.deepEqual(harnesses[1].models, [{ id: 'gpt-x', name: 'GPT X', efforts: ['low', 'medium'], effort: 'medium' }]);
     assert.deepEqual((await c.projects.harnesses('windows')).harnesses[1].models, harnesses[1].models);

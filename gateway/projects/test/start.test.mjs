@@ -16,7 +16,14 @@ describe('start', { concurrency: 3 }, () => {
     w.git(c.mac.repo, 'worktree', 'add', '-q', '-b', 'side', path.join(c.mac.home, 'Work', 'Active', 'app-side'));
     w.write(c.mac.repo, 'new.txt', 'x');
     c.mac.sessions.push({ id: 'm1', cwd: c.mac.repo, at: Date.now(), tool: 'Claude Code', state: 'done' });
-    const { machines, projects } = await c.projects.list();
+    let res = await c.projects.list();
+    assert.equal(res.projects.length, 1);
+    for (let i = 0; i < 100 && res.looking; i++) {
+      await new Promise((r) => setTimeout(r, 25));
+      res = await c.projects.list();
+    }
+    assert.equal(res.looking, undefined);
+    const { machines, projects } = res;
     assert.equal(projects.length, 1);
     const [p] = projects;
     assert.deepEqual(p.places.map((x) => x.machine), ['MacBook', 'Desk PC']);
@@ -30,7 +37,15 @@ describe('start', { concurrency: 3 }, () => {
   it('git status runs at most once per repo per 30 seconds', async (w, c) => {
     const calls = [];
     const p = createProjects({ ...c.mac.options, gitOptions: { onCall: (cwd, args) => calls.push(args[0]) } });
-    for (let i = 0; i < 3; i++) await p.list();
+    let res;
+    for (let i = 0; i < 3; i++) res = await p.list();
+    for (let i = 0; i < 100 && res.looking; i++) {
+      await new Promise((r) => setTimeout(r, 25));
+      res = await p.list();
+    }
+    await p.list();
+    assert.equal(res.looking, undefined);
+    assert.equal(res.projects[0].places[0].dirty, 0);
     assert.deepEqual(calls, ['status']);
   });
 

@@ -28,8 +28,10 @@ export const assets = [
   'accounts.mjs',
   'struggles.mjs',
   'telegram.mjs',
+  'skills.mjs',
   'alfred-telegram.jpg',
   'alerts.mjs',
+  'alfred-orb.mjs',
   'notes.mjs',
   'welcome.mjs',
   'hello.json',
@@ -117,8 +119,8 @@ const writes = new Set([
   'welcome',
 ]);
 // Only for a server on this same PC: its tools, moving accounts out of Orca, and a proposal in a chat.
-const aloneReads = { telegram: '', setup: '', 'logins/adopt': '', 'plugins/proposals': '', 'pc/network': '', 'pc/clean': '', away: '', android: '', update: '' };
-const aloneWrites = new Set(['telegram', 'setup', 'logins/adopt', 'pc/network', 'pc/clean', 'pc/terminal', 'pc/chat', 'pc/away/open', 'android', 'share', 'update']);
+const aloneReads = { telegram: '', skills: '', 'skills/preview': 'id', setup: '', 'logins/adopt': '', 'plugins/proposals': '', 'pc/network': '', 'pc/clean': '', away: '', android: '', update: '' };
+const aloneWrites = new Set(['telegram', 'skills', 'setup', 'logins/adopt', 'pc/network', 'pc/clean', 'pc/terminal', 'pc/chat', 'pc/away/open', 'android', 'share', 'update']);
 export function routeFor(method, url, alone = false) {
   const [raw, ...rest] = url.split('?');
   if (!raw.startsWith('/v1/') || rest.length > 1) return;
@@ -247,6 +249,9 @@ export async function serveApp({ config, client = config && createClient(config,
             'tellNeeds',
             'welcomed',
             'folder',
+            'showAlfred',
+            'alfredCorner',
+            'alfredQuietUntil',
           ])
             if (Object.hasOwn(obj, k)) view[k] = obj[k];
           saveView(file, view);

@@ -70,6 +70,12 @@ enum Panel: Equatable {
   var revealChat: String?
   var lines = [String: LineCount]()
   var alfredPose: AlfredState?
+  var alfredOnScreen = true { didSet { store?.set(alfredOnScreen, forKey: "alfredOnScreen") } }
+  var alfredCorner = "br" { didSet { store?.set(alfredCorner, forKey: "alfredCorner") } }
+  var alfredBubble: AlfredReaction?
+  var alfredFloatingOpen = false
+  @ObservationIgnored var alfredReactions = AlfredReactionQueue()
+  @ObservationIgnored var alfredBubbleTimer: Task<Void, Never>?
   var liveHosts: [MachineHealth] {
     guard connection.isEmpty else { return [] }
     return hosts.filter { host in
@@ -145,6 +151,7 @@ enum Panel: Equatable {
   /// The chat a fork is being made of, and whether this server has plugins at all.
   var forking: String?
   var hasPlugins = false
+  var hasSkills = false
   var isRepoOwner = false
   var updateStatus: UpdateStatus?
   var updatePrompt: String?
@@ -189,6 +196,7 @@ enum Panel: Equatable {
   var route = [String]() {
     didSet {
       if route.last != oldValue.last {
+        alfredFloatingOpen = false
         inspector = nil
         if let id = route.last { finished.read(id) }
         unfold(route.last)
@@ -308,6 +316,8 @@ enum Panel: Equatable {
       pinned = Set(store.stringArray(forKey: "pinned") ?? [])
       profilePicture = store.data(forKey: "profilePicture")
       hiddenCards = Set(store.stringArray(forKey: "hiddenCards") ?? [])
+      alfredOnScreen = store.object(forKey: "alfredOnScreen") as? Bool ?? true
+      alfredCorner = AlfredCorner.valid(store.string(forKey: "alfredCorner"))
       modes = store.dictionary(forKey: "chatModes") as? [String: String] ?? [:]
       let size = store.double(forKey: "zoom")
       if size >= 0.8 && size <= 1.3 {
@@ -370,6 +380,8 @@ enum Panel: Equatable {
           continue
         }
         shelf.retain(view.approvals)
+        let reactions = AlfredReaction.changes(from: state, to: view)
+        alfredReactions.add(reactions)
         notices.read(state.agents, view.agents.map(Desk.named), view.approvals, open: route.last)
         finished.update(from: state.agents, to: view.agents, open: route.last)
         clock.update(from: state.agents, to: view.agents)
@@ -380,6 +392,7 @@ enum Panel: Equatable {
         var named = view
         named.agents = named.agents.map(Desk.named)
         state = named
+        showAlfredReactionIfReady()
         outgoing.seen(state.agents)
         noteTakers()
         locked = locked.intersection(state.agents.filter { $0.openOnMac == true }.map(\.id))
@@ -392,6 +405,31 @@ enum Panel: Equatable {
       }
       try? await Task.sleep(for: .milliseconds(connection.isEmpty ? 350 : 3000))
     }
+  }
+  func showAlfredReactionIfReady() {
+    let typing = NSApp.keyWindow?.firstResponder is NSTextView || NSApp.keyWindow?.firstResponder is NSTextField
+    let visibleApproval = pending != nil || settings != nil || pictures != nil || (selected.map { a in state.approvals.contains { $0.agentId == a.id || $0.id == a.approvalId } } ?? false)
+    guard alfredOnScreen,
+          let next = alfredReactions.take(now: Date(), typing: typing, quiet: alfredQuietToday, cardVisible: visibleApproval) else { return }
+    alfredBubble = next
+    alfredBubbleTimer?.cancel()
+    alfredBubbleTimer = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(6))
+      guard !Task.isCancelled else { return }
+      self?.alfredBubble = nil
+    }
+  }
+  var alfredQuietToday: Bool {
+    store?.string(forKey: "alfredQuietDay") == Self.dayKey(.now)
+  }
+  func quietAlfredToday() {
+    store?.set(Self.dayKey(.now), forKey: "alfredQuietDay")
+    alfredReactions.quietToday()
+    alfredBubble = nil
+  }
+  private static func dayKey(_ date: Date) -> String {
+    let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+    return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
   }
   func metrics() async {
     guard let client else { return }
@@ -416,7 +454,13 @@ enum Panel: Equatable {
         // A reading that is briefly missing doesn't wipe the last one.
         let (limitList, accountResult, projectResult) = await (l, accounts, p)
         guard !Task.isCancelled else { return }
-        if let new = limitList?.tools { limits = new.map { t in t.windows.isEmpty ? limits.first { $0.id == t.id && !$0.windows.isEmpty } ?? t : t } }
+        if let new = limitList?.tools {
+          let updated = new.map { t in t.windows.isEmpty ? limits.first { $0.id == t.id && !$0.windows.isEmpty } ?? t : t }
+          let wasFull = limits.contains { $0.windows.contains { $0.used >= 100 } }
+          let isFull = updated.contains { $0.windows.contains { $0.used >= 100 } }
+          if wasFull && !isFull { alfredReactions.add([.init(chat: "", kind: .limit, text: "A limit is back.")]) }
+          limits = updated
+        }
         accountList = accountResult ?? AccountList(accounts: [], why: "Accounts unavailable.")
         if let list = projectResult { projects = list.projects.filter { Self.isProject($0.name) } }
       }

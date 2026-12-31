@@ -185,7 +185,7 @@ test('poll generations serialize, stop while hidden and refresh on resume', asyn
   assert.equal(calls, 3);
 });
 test('installed page has no external dependencies and fits the size budget', () => {
-  assert.ok(assets.reduce((n, file) => n + fs.statSync(path.join(webRoot, file)).size, 0) < 380000);
+  assert.ok(assets.reduce((n, file) => n + fs.statSync(path.join(webRoot, file)).size, 0) < 480000);
   assert.deepEqual(
     fs
       .readdirSync(webRoot)

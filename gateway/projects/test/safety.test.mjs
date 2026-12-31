@@ -38,10 +38,13 @@ describe('git safety', () => {
     }
   });
 
-  test('there are only the two known pushes in the source, never forced, and no shell', () => {
-    const src = fs.readdirSync(path.join(here, '..')).filter((f) => f.endsWith('.mjs')).map((f) => fs.readFileSync(path.join(here, '..', f), 'utf8')).join('\n');
-    // An agent's crew/ branch, and the owner's own "Share to my GitHub" click.
-    assert.equal(src.match(/'push', '--porcelain'/g).length, 2);
+  test('there are only the three known pushes in the source, never forced, and no shell', () => {
+    const files = fs.readdirSync(path.join(here, '..')).filter((f) => f.endsWith('.mjs'));
+    const src = files.map((f) => fs.readFileSync(path.join(here, '..', f), 'utf8')).join('\n');
+    const nonGit = files.filter((f) => f !== 'git.mjs').map((f) => fs.readFileSync(path.join(here, '..', f), 'utf8')).join('\n');
+    // An agent's crew/ branch (pushCrewBranch), "Share to my GitHub" (pushShared), and "Send it to Crew" (pushForkBranch).
+    assert.equal(src.match(/'push', '--porcelain'/g).length, 3);
+    assert.doesNotMatch(nonGit, /'push'|"push"/);
     assert.doesNotMatch(src, /'push'[^\n]*'--(force|mirror|delete|all|tags)/);
     assert.doesNotMatch(src, /shell:\s*true|execSync\(/);
   });

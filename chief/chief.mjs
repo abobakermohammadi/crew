@@ -17,6 +17,7 @@ import { createSync } from './sync.mjs';
 import { createHub } from './hub.mjs';
 import { createMorning, gather } from './morning.mjs';
 import { createTelegram } from './telegram.mjs';
+import { usageWords } from './usage-words.mjs';
 import { mask } from './safety.mjs';
 import { clockOf, cut, dayOf, mkdir, newId, oneLine, readJson, sha, writeFile, writeJson } from './util.mjs';
 
@@ -202,7 +203,10 @@ export function createChief(deps = {}) {
     }
     if (name === 'status') return reply((await agentsLine()) || 'Nothing is running right now.'), true;
     if (name === 'brief') return reply(proactive.gone(await gateway?.state().catch(() => null), now() - 12 * 3600_000) || 'Quiet. Nothing done, broken or waiting on you.'), true;
-    if (name === 'limits') return reply(meterLine()), true;
+    if (name === 'limits') {
+      const usage = await gateway?.usage?.().catch(() => null);
+      return reply(usage ? usageWords(usage, now()) : meterLine()), true;
+    }
     if (name === 'feed') {
       const items = (await gateway?.feed?.({ limit: 5 }))?.items || [];
       return reply(items.length ? items.map((i) => `- ${cut(oneLine(i.title), 100)} (${i.by}, ${i.project})`).join('\n') : 'Nothing new in the feed.'), true;

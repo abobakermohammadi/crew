@@ -96,7 +96,10 @@ import SwiftUI
       }
       d.settings = .accounts
     default:
-      if name.hasPrefix("settings-"), let page = SettingsPage(rawValue: String(name.dropFirst(9))) { d.settings = page }
+      if name.hasPrefix("settings-"), let page = SettingsPage(rawValue: String(name.dropFirst(9))) {
+        if page == .skills { d.hasSkills = true }
+        d.settings = page
+      }
     }
   }
 

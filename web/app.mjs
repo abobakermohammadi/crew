@@ -4,6 +4,7 @@ import { markdown } from './markdown.mjs';
 import { savedDrafts, ctrlWay, recall, suggestions } from './field.mjs';
 import { asks, digit } from './asks.mjs';
 import { plugins, proposals } from './plugins.mjs';
+import { skills } from './skills.mjs';
 import { accounts as accountsPage, memory, chatAccount } from './accounts.mjs';
 import { news, tell } from './alerts.mjs';
 import { notes } from './notes.mjs';
@@ -17,6 +18,7 @@ import { person, corner, tightest } from './corner.mjs';
 import { column, edge, NORMAL, clampWidth } from './cards.mjs';
 import { diff, commitForm } from './changes.mjs';
 import { withActions, undo, hits, mark } from './messages.mjs';
+import { snapOrb, orbCentres, createReactionQueue, reactionChanges, startCards, messageBlocks, stepLine, quietTime } from './alfred-orb.mjs';
 
 const demo = new URLSearchParams(location.search).has('demo');
 const d = demo
@@ -51,6 +53,18 @@ let prefs = {},
   updateInfo = null,
   updateNote = '',
   updateBusy = false;
+let alfredOpen = false, alfredBubble = null, alfredBubbleTimer, alfredMenu = false, lastTypedAt = 0, orbMoved = false, orbDragging = false, chiefRev = null, rendering = false, alfredHopUntil = 0, alfredHopTimer = null, alfredSending = false, lastChiefState = null;
+document.documentElement.dataset.hidden = String(document.hidden);
+const reactions = createReactionQueue();
+let reactionBaseline = null;
+function triggerAlfredHop() {
+  alfredHopUntil = Date.now() + 700;
+  clearTimeout(alfredHopTimer);
+  alfredHopTimer = setTimeout(() => {
+    alfredHopUntil = 0;
+    document.querySelectorAll('.alfred-orb[data-done="true"], .floatingFace[data-done="true"]').forEach((n) => delete n.dataset.done);
+  }, 700);
+}
 async function loadUpdate() {
   if (demo || !alone) return;
   try {
@@ -333,13 +347,18 @@ const io = { get: (name, q) => get(name, q), post: (name, body) => post(name, bo
 const telegram = telegramPage({ ...io, visible: () => settingsPage() === 'Telegram' });
 settingViews.Telegram = () => telegram.page();
 settingViews.Plugins = plugins(io);
-settingViews.Alfred = memory({
+settingViews.Skills = skills({ ...io, demo, demoState: d.skillsDemo });
+const alfredMemory = memory({
   ...io,
   onTour: () => {
     document.querySelector('dialog.settings')?.close();
     openWelcome({ replay: true });
   },
 });
+settingViews.Alfred = () => [
+  row(el('span', '', 'Show Alfred on screen'), gap(), (() => { const b = button(prefs.showAlfred === false ? 'Off' : 'On', () => set({ showAlfred: prefs.showAlfred === false }), 'pill', 'Show Alfred on screen'); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(prefs.showAlfred !== false)); return b; })()),
+  ...alfredMemory(),
+];
 settingViews.Struggles = () => struggles.page();
 settingViews['From others'] = fromOthers(io);
 const phonePart = phone(io),
@@ -558,44 +577,87 @@ function requests(forAgent) {
   });
   return nodes.length ? div('asks', nodes) : null;
 }
-function transcript(messages) {
+function transcript(messages, { alfred = false } = {}) {
   const nodes = [],
     pics = messages.flatMap((m) => m.images || []);
-  for (let i = 0; i < messages.length; i++) {
-    const m = messages[i];
-    if (m.role === 'tool' && m.card === 'met') {
-      nodes.push(div('metLine muted', m.text));
-    } else if (m.role === 'tool') {
-      const group = [m];
-      while (messages[i + 1]?.role === 'tool') group.push(messages[++i]);
-      const counts = new Map();
-      for (const t of group) counts.set(t.name || 'Step', (counts.get(t.name || 'Step') || 0) + 1);
-      const label = [...counts]
-        .map(([k, n]) => k + ' ' + n + (/read|edit|write/i.test(k) ? (n === 1 ? ' file' : ' files') : ''))
-        .join(', ');
+  let previousAt = null;
+  for (const block of messageBlocks(messages, { alfred })) {
+    if (block.type === 'met') {
+      nodes.push(div('metLine muted', block.message.text));
+    } else if (block.type === 'steps') {
+      const firstAt = block.steps[0]?.at || block.steps[0]?.timestamp || block.steps[0]?.createdAt || block.steps[0]?.time;
+      const quiet = quietTime(firstAt, previousAt);
+      if (quiet) nodes.push(div('quiet-time', quiet));
+      const lastAt = block.steps.at(-1)?.at || block.steps.at(-1)?.timestamp || block.steps.at(-1)?.createdAt || block.steps.at(-1)?.time;
+      if (lastAt) previousAt = lastAt;
+      const active = block.busy ? block.steps.findLast((s) => s.status === 'running' || s.state === 'active') : null;
+      const text = alfred
+        ? block.busy
+          ? active?.label || active?.text || stepLine(block.steps) || 'Working…'
+          : stepLine(block.steps) || block.summary || '1 step'
+        : block.summary || '1 step';
+      const orb = alfred ? el('span', 'alfred-step-orb') : null;
+      if (orb) {
+        orb.setAttribute('aria-hidden', 'true');
+        if (block.busy) orb.dataset.busy = 'true';
+        if (block.failed) orb.dataset.failed = 'true';
+      }
       const details = el(
         'details',
         'grow',
-        el('summary', '', label),
-        group.map((t) => el('pre', '', t.name, ' ', t.text, '\n', t.output)),
+        el('summary', '', orb, el('span', '', text)),
+        block.steps.map((t) =>
+          el(
+            'pre',
+            t.status === 'error' || t.status === 'failed' || t.state === 'failed' ? 'warnText' : '',
+            [t.name, t.label || t.text, t.durationMs != null ? `(${(t.durationMs / 1000).toFixed(1)}s)` : '']
+              .filter(Boolean)
+              .join(' '),
+            t.output ? '\n' + t.output : '',
+          ),
+        ),
       );
       nodes.push(
         div(
           'steps row',
           details,
-          group
+          block.steps
             .flatMap((t) => t.images || [])
             .map((p) => button(picture(p, true), () => lightbox(pics, p), 'thumb', p.name)),
         ),
       );
     } else {
+      const m = block.message,
+        i = block.index;
+      const at = m.at || m.timestamp || m.createdAt || m.time;
+      const quiet = quietTime(at, previousAt);
+      if (quiet) nodes.push(div('quiet-time', quiet));
+      if (at) previousAt = at;
       const last = messages.slice(0, i).findLast((x) => x.role === 'you');
-      const node = withActions(m, m.role === 'you' ? div('bubble', m.text) : markdown(m.text), actionsFor(m, i === messages.length - 1 && last));
+      const node = withActions(
+        m,
+        m.role === 'you' ? div('bubble', m.text) : markdown(m.text),
+        actionsFor(m, i === messages.length - 1 && last),
+      );
       if (m === findHit()) node.classList.add('now');
       nodes.push(node);
     }
   }
   return nodes;
+}
+function alfredWorkingRow(messages) {
+  const chief = (d.state.agents || []).find((x) => x.id === 'chief');
+  if (!alfredSending && chief?.state !== 'working') return null;
+  const blocks = messageBlocks(messages || [], { alfred: true });
+  if (blocks.at(-1)?.type === 'steps' && blocks.at(-1)?.busy) return null;
+  const orb = el('span', 'alfred-step-orb');
+  orb.setAttribute('aria-hidden', 'true');
+  orb.dataset.busy = 'true';
+  return div('steps row', orb, small(chief?.doing || 'Working…'));
+}
+function syncJump(conversation) {
+  const jump = conversation?.querySelector('.jump-latest');
+  if (jump) jump.hidden = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 45;
 }
 function actionsFor(m, asked) {
   const a = page === 'chat' && agent();
@@ -861,10 +923,38 @@ function activity(panel) {
   return div('floatWrap', edge(prefs, set), col);
 }
 const colors = { orange: '#e86624', blue: '#338ced', green: '#08a887', amber: '#d6910a', gray: '#aaa' };
+function conversationBox(...threadNodes) {
+  const box = div('scroll conversation', div('thread', ...threadNodes));
+  const jump = button('↓', () => { box.scrollTop = box.scrollHeight; syncJump(box); }, 'jump-latest', 'Jump to newest message');
+  jump.hidden = true;
+  box.append(jump);
+  box.onscroll = () => syncJump(box);
+  return box;
+}
 function chatView(alfred) {
   const a = agent(),
     panel = pane();
   const messages = alfred ? d.chief : demo && id !== '0' ? [] : d.chat;
+  const conversation = conversationBox(
+    transcript(messages || [], { alfred }),
+    !demo && !(alfred ? d.chief : d.chat)
+      ? small(lost ? 'The messages could not be read.' : 'Loading messages…')
+      : !messages?.length
+        ? alfred ? alfredStartCards() : !demo ? small('No messages yet.') : null
+        : null,
+    alfred && alfredWorkingRow(messages),
+    !alfred && (!demo || id === '0') && changes(),
+    !alfred && a?.state === 'working' && row(small(a.doing), div('spinner')),
+    !alfred && (!demo || id === '0') && d.tasks?.some((t) => t.state === 'working')
+      ? small(d.tasks.filter((t) => t.state === 'working').length + ' helpers are working')
+      : null,
+  );
+  const face = alfred ? div('floatingFace', el('span', 'alfred-rig', icon('alfred')), div('badge', 'Alfred')) : null;
+  if (face) {
+    const chief = (d.state.agents || []).find((x) => x.id === 'chief');
+    if (alfredSending || chief?.state === 'working') face.dataset.thinking = 'true';
+    if (Date.now() < alfredHopUntil) face.dataset.done = 'true';
+  }
   return [
     header(
       alfred ? '' : 'new',
@@ -882,25 +972,9 @@ function chatView(alfred) {
       'split',
       div(
         'column',
-        alfred && div('floatingFace', icon('alfred'), div('badge', 'Alfred')),
+        face,
         findBar(),
-        div(
-          'scroll conversation',
-          div(
-            'thread',
-            transcript(messages || []),
-            !demo && !(alfred ? d.chief : d.chat)
-              ? small(lost ? 'The messages could not be read.' : 'Loading messages…')
-              : !demo && !messages.length
-                ? small(alfred ? 'Say hello to Alfred.' : 'No messages yet.')
-                : null,
-            !alfred && (!demo || id === '0') && changes(),
-            a?.state === 'working' && row(small(a.doing), div('spinner')),
-            !alfred && (!demo || id === '0') && d.tasks?.some((t) => t.state === 'working')
-              ? small(d.tasks.filter((t) => t.state === 'working').length + ' helpers are working')
-              : null,
-          ),
-        ),
+        conversation,
         requests(true),
         alone && !demo && !alfred ? div('asks', proposed(id)) : null,
         !alfred && a && a.state !== 'working' && limitLine(d.limit, async (what, account) => {
@@ -1291,6 +1365,8 @@ function go(next, key = '') {
   restart();
 }
 function render(reset = false) {
+  rendering = true;
+  try {
   const openSteps = [...main.querySelectorAll('details')].map((x) => x.open);
   const asksTop = main.querySelector('.asks')?.scrollTop || 0;
   const old = main.querySelector('.scroll'),
@@ -1346,6 +1422,7 @@ function render(reset = false) {
         tool('side', 'Show sidebar', () => set({ closed: false })),
       ),
     );
+  drawAlfred();
   if (!reset) main.querySelectorAll('details').forEach((x, i) => (x.open = !!openSteps[i]));
   redraw(settingViews, needs);
   mark(main, find?.word || '');
@@ -1354,12 +1431,348 @@ function render(reset = false) {
     stage.mount(main.querySelector('.board'), reset ? null : before,
       stage.links(d.cards, d.roomTasks, room().members), d.said);
   const sc = main.querySelector('.scroll');
-  if (sc) sc.scrollTop = (sc.matches('.conversation') || page === 'welcome') && (bottom || reset) ? sc.scrollHeight : reset ? 0 : top;
+  if (sc) {
+    sc.scrollTop = (sc.matches('.conversation') || page === 'welcome') && (bottom || reset) ? sc.scrollHeight : reset ? 0 : top;
+    syncJump(sc);
+  }
   if (typing && !reset) {
-    const input = [...main.querySelectorAll(where)].find((x) => x.dataset.key === own);
+    const input = [...document.querySelectorAll(where)].find((x) => x.dataset.key === own);
     input?.focus({ preventScroll: true });
     input?.setSelectionRange(...cursor);
   }
+  } finally {
+    rendering = false;
+  }
+}
+function currentReactionState() {
+  const healthByName = new Map((d.machines || []).map((m) => [m.name, m]));
+  return {
+    ...d.state,
+    machines: (d.state.machines || []).map((m) => ({ ...m, ...healthByName.get(m.name) })),
+    tools: d.tools || [],
+    accounts: d.accounts || [],
+    projects: d.projects || [],
+    limit: d.limit,
+  };
+}
+function openAlfredWin() {
+  alfredOpen = true;
+  alfredMenu = false;
+  alfredBubble = null;
+  clearTimeout(alfredBubbleTimer);
+  render();
+  if (!demo && !d.chief) restart();
+  document.querySelector('.alfred-window textarea.words')?.focus();
+}
+function menuTrigger(cls) {
+  const b = button('⋯', () => { alfredMenu = !alfredMenu; render(); }, cls, 'Alfred options');
+  b.setAttribute('aria-haspopup', 'menu');
+  b.setAttribute('aria-expanded', String(alfredMenu));
+  return b;
+}
+function alfredStartCards() {
+  const cards = startCards(currentReactionState());
+  return cards.length
+    ? div('alfred-starts', small('Start here'), div('alfred-start-grid', cards.map((c) => button([small(c.kicker), el('strong', '', c.title)], () => sendAlfredText(c.prompt), 'card alfred-start-card', c.prompt))))
+    : null;
+}
+function alfredInset() {
+  const rail = !prefs.closed && nav?.getBoundingClientRect();
+  return { left: rail && rail.width > 0 && rail.right < innerWidth - 120 ? Math.round(rail.right) + 14 : 18, right: 18, top: 18, bottom: 18 };
+}
+function alfredBlocked() {
+  return [...document.querySelectorAll('textarea, .words, .send, .field, .footer, .composer, .asks .request, dialog[open], .approval, .requestCard')]
+    .filter((n) => !n.closest('.alfred-orb-layer'))
+    .map((n) => n.getBoundingClientRect())
+    .filter((r) => r.right > r.left && r.bottom > r.top);
+}
+function positionAlfred(layer, orb, bubble, win, menu, menuButton, corner, inset) {
+  const top = corner[0] === 't', left = corner[1] === 'l', ex = left ? inset.left : inset.right, ey = top ? inset.top : inset.bottom;
+  const pin = (n, dx = 0, dy = 0) => {
+    if (!n) return;
+    n.style.left = left ? `${ex + dx}px` : 'auto';
+    n.style.right = left ? 'auto' : `${ex + dx}px`;
+    n.style.top = top ? `${ey + dy}px` : 'auto';
+    n.style.bottom = top ? 'auto' : `${ey + dy}px`;
+  };
+  orb.dataset.corner = layer.dataset.corner = corner;
+  pin(orb);
+  pin(bubble, 0, 58);
+  if (win) {
+    if (innerWidth < 640) { win.style.left = win.style.right = '14px'; win.style.width = 'auto'; }
+    else { win.style.left = left ? `${Math.min(ex, Math.max(18, innerWidth - 388))}px` : 'auto'; win.style.right = left ? 'auto' : `${ex}px`; win.style.width = ''; }
+    const fr = document.querySelector('main .composer, main .field')?.getBoundingClientRect();
+    const wt = ey + 60;
+    win.style.top = top ? `${wt}px` : 'auto';
+    win.style.bottom = top ? 'auto' : `${ey + 88}px`;
+    win.style.maxHeight = top && fr && fr.top > wt + 200 ? `${Math.min(490, Math.floor(fr.top - wt - 12))}px` : '';
+  }
+  if (!win) pin(menu, 0, 56);
+  pin(menuButton, 10, 54);
+}
+function drawAlfred() {
+  if (orbDragging) return;
+  const winOld = document.querySelector('.alfred-window .conversation');
+  const winTop = winOld?.scrollTop || 0;
+  const winBottom = !winOld || winOld.scrollHeight - winTop - winOld.clientHeight < 38;
+  const winOpenSteps = [...document.querySelectorAll('.alfred-window details')].map((x) => x.open);
+  document.querySelector('.alfred-orb-layer')?.remove();
+  if (prefs.showAlfred === false || page === 'alfred') return;
+  const layer = div('alfred-orb-layer');
+  layer.dataset.hidden = String(document.hidden);
+  const needsCount = (d.state.approvals || []).length;
+  const orb = button(
+    [el('span', 'alfred-rig', icon('alfred')), needsCount ? el('span', 'alfred-orb-dot') : null],
+    () => {
+      if (orbMoved) return;
+      if (alfredOpen) { alfredOpen = alfredMenu = false; render(); }
+      else openAlfredWin();
+    },
+    'alfred-orb',
+    needsCount ? `Open Alfred chat, ${needsCount} waiting` : 'Open Alfred chat',
+  );
+  orb.setAttribute('aria-expanded', String(alfredOpen));
+  orb.setAttribute('aria-controls', 'alfred-floating-window');
+  const chief = (d.state.agents || []).find((x) => x.id === 'chief');
+  if (alfredSending || chief?.state === 'working') orb.dataset.thinking = 'true';
+  if (Date.now() < alfredHopUntil) orb.dataset.done = 'true';
+  orb.oncontextmenu = (e) => { e.preventDefault(); alfredMenu = !alfredMenu; render(); };
+  const savedCorner = prefs.alfredCorner || 'br', inset = alfredInset(), vp = { w: innerWidth, h: innerHeight };
+  const centres = orbCentres(vp, inset, 48);
+  const displayCorner = snapOrb(centres[savedCorner] || centres.br, { x: 0, y: 0 }, vp, inset, 48, alfredBlocked());
+  let drag = null;
+  orb.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    drag = { x0: e.clientX, y0: e.clientY, moved: false, pts: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
+    orb.setPointerCapture(e.pointerId);
+  };
+  orb.onpointermove = (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    if (!drag.moved && Math.hypot(dx, dy) > 5) { drag.moved = orbDragging = true; orb.dataset.dragging = 'true'; }
+    drag.pts = [...drag.pts.slice(-4), { x: e.clientX, y: e.clientY, t: e.timeStamp }];
+    if (drag.moved) orb.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+  };
+  orb.onpointerup = (e) => {
+    if (!drag) return;
+    const moved = drag.moved, endT = e.timeStamp, recent = drag.pts.filter((p) => endT - p.t <= 120);
+    const p0 = recent[0] || drag.pts.at(-1), p1 = recent.at(-1) || p0, dt = Math.max(1, p1.t - p0.t);
+    const velocity = p1 !== p0 && endT - p1.t < 80 ? { x: ((p1.x - p0.x) / dt) * 1000, y: ((p1.y - p0.y) / dt) * 1000 } : { x: 0, y: 0 };
+    // Measure where the orb was released before resetting its drag transform.
+    const rect = orb.getBoundingClientRect();
+    orb.style.transform = '';
+    delete orb.dataset.dragging;
+    orbDragging = false;
+    drag = null;
+    if (moved) {
+      orbMoved = true;
+      save({ alfredCorner: snapOrb({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, velocity, { w: innerWidth, h: innerHeight }, alfredInset(), rect.width || 48, alfredBlocked()) });
+      setTimeout(() => { orbMoved = false; }, 0);
+      render();
+    }
+  };
+  orb.onpointercancel = () => { drag = null; orbDragging = false; orb.style.transform = ''; delete orb.dataset.dragging; };
+  layer.append(orb);
+
+  let bubble = null;
+  if (alfredBubble) {
+    bubble = button(
+      [alfredBubble.kind === 'needs' ? el('span', 'alfred-bubble-dot') : null, el('span', '', alfredBubble.text)],
+      () => {
+        const chat = alfredBubble?.chat;
+        alfredBubble = null;
+        clearTimeout(alfredBubbleTimer);
+        if (chat) go('chat', chat);
+        else openAlfredWin();
+      },
+      'alfred-bubble',
+      'Open chat: ' + alfredBubble.text,
+    );
+    bubble.setAttribute('role', 'status');
+    bubble.setAttribute('aria-live', 'polite');
+    bubble.dataset.kind = alfredBubble.kind || '';
+    bubble.onmouseenter = () => clearTimeout(alfredBubbleTimer);
+    bubble.onmouseleave = () => { clearTimeout(alfredBubbleTimer); alfredBubbleTimer = setTimeout(() => { alfredBubble = null; render(); }, 6000); };
+    layer.append(bubble);
+  }
+
+  let win = null;
+  if (alfredOpen) {
+    const draft = drafts.get('alfredchief') || { text: '', files: [] };
+    const input = el('textarea', 'words');
+    input.rows = 1;
+    input.dataset.key = 'alfredchief';
+    input.placeholder = 'Message Alfred';
+    input.setAttribute('aria-label', 'Message Alfred');
+    input.value = draft.text;
+    input.oninput = () => { draft.text = input.value; drafts.set('alfredchief', draft); keepDrafts(); input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; };
+    input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAlfred(input); } };
+    const sendBtn = tool('send', 'Send message to Alfred', () => sendAlfred(input));
+    sendBtn.className = 'send';
+    const winConversation = conversationBox(
+      transcript(d.chief || [], { alfred: true }),
+      !demo && !d.chief
+        ? small(lost ? 'The messages could not be read.' : 'Loading messages…')
+        : !d.chief?.length
+          ? alfredStartCards()
+          : null,
+      alfredWorkingRow(d.chief),
+    );
+    win = div(
+      'alfred-window',
+      el(
+        'header',
+        'alfred-window-head',
+        icon('alfred'),
+        el('strong', '', 'Alfred'),
+        gap(),
+        menuTrigger('alfred-head-menu'),
+        button('Open big', () => { alfredOpen = alfredMenu = false; go('alfred', 'chief'); }, 'alfred-head-btn', 'Open Alfred chat full screen'),
+        button('Close', () => { alfredOpen = false; render(); document.querySelector('.alfred-orb')?.focus(); }, 'alfred-head-btn', 'Close Alfred chat'),
+      ),
+      winConversation,
+      div('field row', input, sendBtn),
+    );
+    win.id = 'alfred-floating-window';
+    win.setAttribute('role', 'dialog');
+    win.setAttribute('aria-label', 'Alfred chat');
+    layer.append(win);
+  }
+
+  let menu = null;
+  if (alfredMenu) {
+    const quietNow = Number(prefs.alfredQuietUntil || 0) > Date.now();
+    const quietBtn = button(quietNow ? 'Resume Alfred' : 'Quiet for today', () => {
+      if (quietNow) save({ alfredQuietUntil: 0 });
+      else {
+        const until = new Date();
+        until.setHours(24, 0, 0, 0);
+        save({ alfredQuietUntil: until.getTime() });
+        reactions.quietToday();
+        alfredBubble = null;
+        clearTimeout(alfredBubbleTimer);
+      }
+      alfredMenu = false;
+      render();
+      document.querySelector('.alfred-orb')?.focus();
+    });
+    quietBtn.setAttribute('role', 'menuitem');
+    const openBtn = button('Open Alfred chat', openAlfredWin, '', 'Open Alfred chat');
+    openBtn.setAttribute('role', 'menuitem');
+    menu = div('alfred-menu', openBtn, quietBtn);
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Alfred options');
+    (win || layer).append(menu);
+  }
+
+  const menuButton = alfredOpen ? null : menuTrigger('alfred-menu-button');
+  if (menuButton) {
+    if (alfredMenu) menuButton.dataset.open = 'true';
+    layer.append(menuButton);
+  }
+
+  positionAlfred(layer, orb, bubble, win, menu, menuButton, displayCorner, inset);
+  document.body.append(layer);
+  if (win) {
+    win.querySelectorAll('details').forEach((x, i) => (x.open = !!winOpenSteps[i]));
+    const conv = win.querySelector('.conversation');
+    if (conv) { conv.scrollTop = winBottom ? conv.scrollHeight : winTop; syncJump(conv); }
+  }
+  if (!drag) {
+    requestAnimationFrame(() => {
+      if (!layer.isConnected || orb.dataset.dragging) return;
+      const boxSize = orb.getBoundingClientRect().width || 48, ci = alfredInset(), vpNow = { w: innerWidth, h: innerHeight };
+      const cNow = orbCentres(vpNow, ci, boxSize);
+      const next = snapOrb(cNow[savedCorner] || cNow.br, { x: 0, y: 0 }, vpNow, ci, boxSize, alfredBlocked());
+      if (next !== layer.dataset.corner) positionAlfred(layer, orb, bubble, win, menu, menuButton, next, ci);
+    });
+  }
+}
+async function sendAlfredText(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return;
+  if (demo) {
+    notice('Preview only. No changes were sent.');
+    return false;
+  }
+  const mine = { role: 'you', text, at: Date.now() };
+  (d.chief ||= []).push(mine);
+  alfredSending = true;
+  render();
+  try {
+    await post('send', { agent: 'chief', text, requestId: crypto.randomUUID() });
+    alfredSending = false;
+    triggerAlfredHop();
+    restart();
+    return true;
+  } catch (e) {
+    alfredSending = false;
+    const at = d.chief.indexOf(mine);
+    if (at >= 0) d.chief.splice(at, 1);
+    notice(e.message);
+    render();
+    return false;
+  }
+}
+async function sendAlfred(input) {
+  const text = input.value.trim();
+  if (!text) return;
+  if (demo) return notice('Preview only. No changes were sent.');
+  input.value = '';
+  drafts.delete('alfredchief');
+  keepDrafts();
+  const ok = await sendAlfredText(text);
+  if (!ok) {
+    drafts.set('alfredchief', { text, files: [] });
+    const field = document.querySelector('.alfred-window textarea.words');
+    if (field) {
+      field.value = text;
+      field.focus();
+    }
+  }
+}
+function visibleReactionCards() {
+  const visible = [];
+  if (main.querySelector('.asks .request')) {
+    const reqs = waiting(page === 'chat');
+    if (!reqs.length) visible.push({ kind: 'needs' });
+    else for (const r of reqs) visible.push({ kind: 'needs', chat: r.agentId || r.id || '' });
+  }
+  if (main.querySelector('.limitLine') || page === 'accounts' || settingsPage() === 'Usage') visible.push({ kind: 'limit' });
+  if (main.querySelector('.lost.banner') || page === 'health') visible.push({ kind: 'offline' });
+  if (page === 'chat' && id && !document.hidden) visible.push({ kind: 'finished', chat: id });
+  return visible;
+}
+function checkAlfredReactions() {
+  const reactionState = currentReactionState();
+  const quiet = Number(prefs.alfredQuietUntil || 0) > Date.now();
+  const chiefState = (reactionState.agents || []).find((x) => x.id === 'chief')?.state || null;
+  if (lastChiefState === 'working' && chiefState && chiefState !== 'working') triggerAlfredHop();
+  lastChiefState = chiefState;
+  if (reactionBaseline && !quiet) {
+    const events = reactionChanges(reactionBaseline, reactionState);
+    if (events.some((e) => e.kind === 'finished')) triggerAlfredHop();
+    reactions.add(events);
+  }
+  reactionBaseline = reactionState;
+  maybeAlfredReaction();
+}
+function maybeAlfredReaction() {
+  const quietUntil = Number(prefs.alfredQuietUntil || 0);
+  const typing = Date.now() - lastTypedAt < 4000;
+  const item = reactions.take(Date.now(), {
+    typing,
+    quiet: quietUntil > Date.now(),
+    visibleCards: visibleReactionCards(),
+  });
+  if (!item) return;
+  alfredBubble = item;
+  clearTimeout(alfredBubbleTimer);
+  render();
+  alfredBubbleTimer = setTimeout(() => {
+    alfredBubble = null;
+    render();
+  }, 6000);
 }
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key === 'f' && (page === 'chat' || page === 'alfred')) {
@@ -1388,8 +1801,16 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     openSettings(settingsPage() || 'Profile');
   }
-  if (e.key === 'Escape' && !document.querySelector('dialog')) {
-    if (board) {
+  if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+    if (alfredMenu) {
+      alfredMenu = false;
+      render();
+      document.querySelector(alfredOpen ? '.alfred-head-menu' : '.alfred-orb')?.focus();
+    } else if (alfredOpen) {
+      alfredOpen = false;
+      render();
+      document.querySelector('.alfred-orb')?.focus();
+    } else if (board) {
       board = false;
       render();
     } else if (pane()) togglePanel();
@@ -1407,6 +1828,21 @@ document.addEventListener('keydown', (e) => {
     }
   }
 });
+document.addEventListener('focusin', (e) => {
+  if (!rendering && alfredBubble && e.target?.matches?.('textarea,input,[contenteditable="true"]')) {
+    alfredBubble = null;
+    clearTimeout(alfredBubbleTimer);
+    render();
+  }
+});
+document.addEventListener('input', () => {
+  lastTypedAt = Date.now();
+  if (alfredBubble) {
+    alfredBubble = null;
+    clearTimeout(alfredBubbleTimer);
+    render();
+  }
+}, true);
 
 import { polling } from './poll.mjs';
 async function api(url, body, signal) {
@@ -1729,7 +2165,7 @@ const accountFor = projectAccount({ get: (n, q) => get(n, q), post: (n, b) => po
 const proposed = proposals({ get: (n, q) => get(n, q), post: (n, b) => post(n, b), redraw: () => render() });
 const poll = polling(
   async (signal, first) => {
-    const target = id,
+    const target = page === 'alfred' ? 'chief' : id,
       now = Date.now();
     if (document.hidden) {
       // Minimised: only the list of chats, for the notifications.
@@ -1767,11 +2203,20 @@ const poll = polling(
     }
     const inChat = page === 'chat' || page === 'alfred';
     let updated = first;
+    if (alfredOpen && !demo && page !== 'alfred') {
+      const chat = await read('chat', { agent: 'chief', limit: 100 });
+      signal.throwIfAborted();
+      updated ||= chat.rev !== chiefRev;
+      chiefRev = chat.rev;
+      d.chief = chat.messages;
+      if (updated) render();
+    }
     if (inChat) {
       const chat = await read('chat', { agent: target, limit: 100, ...wait(chatRev) });
       signal.throwIfAborted();
       updated ||= chat.rev !== chatRev;
       chatRev = chat.rev;
+      if (page === 'alfred') chiefRev = chat.rev;
       d[page === 'chat' ? 'chat' : 'chief'] = chat.messages;
       if (page === 'chat') d.queued = chat.queued || [];
     }
@@ -1796,7 +2241,8 @@ const poll = polling(
     tell(news(d.state, state), prefs, page === 'chat' ? id : '', (chat) => go('chat', chat));
     updated ||= state.rev !== d.state.rev;
     d.state = state;
-    if (!first && page === 'new' && !d.stats?.building && Date.now() - lastMeta <= 90000) {
+    if (!first && page === 'new' && !alfredOpen && !d.stats?.building && Date.now() - lastMeta <= 90000) {
+      checkAlfredReactions();
       if (updated) sidebar();
       return;
     }
@@ -1842,7 +2288,7 @@ const poll = polling(
       updated = true;
       Object.assign(d, { limit, turns: turns.turns, space, todos: todos.items, tasks: tasks.tasks, changes: changes.files });
     }
-    if (page === 'alfred' && first) d.memory = await optional('chief/memory');
+    if ((page === 'alfred' || alfredOpen) && first) d.memory = await optional('chief/memory');
     if (page === 'files' && first) {
       const result = await read('files', { project: target, path });
       signal.throwIfAborted();
@@ -1868,6 +2314,7 @@ const poll = polling(
       d.limitsAt = now;
       updated = true;
     }
+    checkAlfredReactions();
     signal.throwIfAborted();
     if (updated) render();
   },
@@ -1883,6 +2330,9 @@ function restart() {
   if (!demo) poll(!document.hidden || !!prefs.tellDone || !!prefs.tellNeeds);
 }
 document.addEventListener('visibilitychange', () => {
+  document.documentElement.dataset.hidden = String(document.hidden);
+  const layer = document.querySelector('.alfred-orb-layer');
+  if (layer) layer.dataset.hidden = String(document.hidden);
   if (document.hidden) recording?.stop(true);
   restart();
 });

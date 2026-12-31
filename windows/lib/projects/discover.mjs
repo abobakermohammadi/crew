@@ -200,11 +200,13 @@ export function createDiscovery({ home, git, extraFolders = async () => [], root
   let looking = null;
   // Three at a time: an 8 GB machine full of agents should barely notice. One round at a time.
   function refreshAll(found) {
+    const stale = found.filter((r) => Date.now() - (lastRun.get(r.commonDir) || 0) >= STATUS_MS);
+    if (!stale.length) return looking;
     looking ??= (async () => {
       let next = 0;
       await Promise.all(Array.from({ length: 3 }, async () => {
-        while (next < found.length) {
-          const repo = found[next++];
+        while (next < stale.length) {
+          const repo = stale[next++];
           await slowRun(() => refreshOne(repo), { limit: 10_000 }).catch(() => {});
         }
       }));
@@ -214,6 +216,7 @@ export function createDiscovery({ home, git, extraFolders = async () => [], root
 
   return {
     find,
+    looking: () => !!looking,
     async repos(sessions) {
       const found = await find(sessions);
       void refreshAll(found);

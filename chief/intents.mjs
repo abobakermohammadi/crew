@@ -4,7 +4,7 @@ import { parseOrder } from './sessions.mjs';
 const RULES = [
   ['status', /^(what'?s|what is) (running|happening|going on)\??$|^(status|agents)\??$|^who('s| is) working\??$/i],
   ['brief', /^(brief( me)?|catch me up|what did i miss|while i was (gone|away))\??$/i],
-  ['limits', /^(limits?|usage|budget|meter)\??$|^how much (have i|did (i|we)) (used?|spent?)\??$/i],
+  ['limits', /^(limits?|usage|budget|meter)\??$|^how much (have i|did (i|we)) (used?|spent?)\??$|^(how much( \w+)?( is| do i have| have i got)?) left\??$|^how much \w+( usage)? do i have( left)?\??$/i],
   ['feed', /^(feed|show (me )?(the )?feed|anything cool\??)$/i],
   ['help', /^(help|\/help|\/start|what can you do\??)$/i],
   ['open', /^(open (work|tasks)|what('?s| is) (open|left)( to do)?)\??$/i],

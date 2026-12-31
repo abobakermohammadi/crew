@@ -59,7 +59,19 @@ export function createProjects({
   function scan(name, run) {
     let c = scans.get(name);
     if (!c || Date.now() - c.at >= SCAN_MS) {
-      c = { at: Date.now(), promise: run().catch(() => ((c.at = 0), null)) };
+      c = {
+        at: Date.now(),
+        promise: run().then(
+          (r) => {
+            if ((!r || r.looking) && scans.get(name) === c) scans.delete(name);
+            return r;
+          },
+          () => {
+            if (scans.get(name) === c) scans.delete(name);
+            return null;
+          },
+        ),
+      };
       scans.set(name, c);
     }
     return c.promise;
@@ -118,12 +130,14 @@ export function createProjects({
 
   async function list() {
     const { machines: ms, projects } = await picture();
+    const looking = ms.some((m) => m.scan?.looking);
     return {
       machines: ms.map((m) => ({
         name: m.name, platform: m.platform, connected: m.connected,
         ...Object.fromEntries(['battery', 'cpu', 'mem', 'diskFree'].filter((k) => typeof m.scan?.[k] === 'number').map((k) => [k, m.scan[k]])),
       })),
       projects: projects.map(({ key, remote, ...p }) => ({ ...p, ...(remote ? { remote } : {}) })),
+      ...(looking ? { looking: true } : {}),
     };
   }
 

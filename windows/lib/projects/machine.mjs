@@ -418,13 +418,16 @@ export function createMachine({
   const commands = {
     async 'project-scan'() {
       const all = await sessions();
-      const [repos, stats, orca, list] = await Promise.all([discovery.repos(all), machineStats(home), launcher.orca.running(), harnesses.all()]);
+      let [repos, stats, orca, list] = await Promise.all([discovery.repos(all), machineStats(home), launcher.orca.running(), harnesses.all()]);
+      // Background git status may have finished while harnesses/stats were loading; read it if so.
+      if (!discovery.looking() && repos.some((r) => r.dirty === null)) repos = await discovery.repos(all);
       const known = new Set(all.map((s) => s.id));
       return {
         platform: process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'mac' : process.platform,
         ...stats,
         orca,
         harnesses: publicHarnesses(list),
+        ...(discovery.looking() ? { looking: true } : {}),
         repos: await Promise.all(repos.map(async (r) => ({
           worktrees: await mine.sizeOf(r.commonDir),
           key: r.key, name: r.name, remote: !!r.remoteKey, branch: r.branch, dirty: r.dirty, ahead: r.ahead, behind: r.behind,

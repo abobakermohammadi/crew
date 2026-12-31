@@ -168,11 +168,11 @@ export function createHarnesses({ env = process.env, home, resolveCli = defaultR
     /** What is known now, and never waits: the last list, or none (`looking`) while the first look runs. */
     peek() {
       known ??= cache || !file ? null : read();
-      if (!cache || Date.now() - at > ttl) look().catch(() => {});
+      if (!running && (!cache || Date.now() - at > ttl)) look().catch(() => {});
       return { list: known || latest || [], looking: running };
     },
     all() {
-      if (cache && Date.now() - at <= ttl) return known ? Promise.resolve(known) : cache;
+      if (cache && (running || Date.now() - at <= ttl)) return known ? Promise.resolve(known) : cache;
       known ??= cache || !file ? null : read();
       const fresh = look();
       if (!known) return fresh;
@@ -180,7 +180,7 @@ export function createHarnesses({ env = process.env, home, resolveCli = defaultR
       return Promise.resolve(known);
     },
     forget() {
-      cache = known = null;
+      cache = known = latest = null;
       if (file) fs.rmSync(file, { force: true });
     },
   };

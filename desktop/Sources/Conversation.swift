@@ -49,7 +49,8 @@ import SwiftUI
         LazyVStack(alignment: .leading, spacing: d.cli ? 12 : 32) {
           if let chat {
             if chat.messages.isEmpty && d.outgoing.messages(a.id).isEmpty {
-              Text("No messages yet").foregroundStyle(Theme.supporting)
+              if a.isChief { AlfredStartCards() }
+              else { Text("No messages yet").foregroundStyle(Theme.supporting) }
             }
             let runs = Steps.runs(chat.messages)
             if let from = a.forkedFrom { ForkedLine(from: from) }
@@ -57,7 +58,9 @@ import SwiftUI
               if let time = ChatTime.line(after: runs[..<i].reversed().lazy.compactMap({ $0.last?.at }).first, at: run.first?.at) {
                 Text(time).font(.ui(size: 11.5)).foregroundStyle(Theme.supporting).frame(maxWidth: .infinity)
               }
-              row(run, asked: asked(before: i, in: runs))
+              let prior = i > 0 ? runs[i - 1] : []
+              row(run, asked: asked(before: i, in: runs), prior: prior,
+                  newestAnswer: run.first?.role == .agent && !runs[(i + 1)...].contains { $0.first?.role == .agent })
             }
           } else if d.outgoing.messages(a.id).isEmpty {
             Text("Loading messages…").foregroundStyle(Theme.supporting)
@@ -143,12 +146,19 @@ import SwiftUI
     }
     return nil
   }
-  @ViewBuilder private func row(_ run: [ChatMessage], asked: String?) -> some View {
+  @ViewBuilder private func row(_ run: [ChatMessage], asked: String?, prior: [ChatMessage] = [], newestAnswer: Bool = false) -> some View {
     let m = run[0]
     if m.role == .tool && m.card == "met" {
       Text(m.text).font(.ui(size: 12)).foregroundStyle(Theme.supporting).frame(maxWidth: .infinity)
     } else if m.role == .tool { Steps(steps: run) }
-    else { Message(m: m).modifier(MessageActions(m: m, chat: a, asked: m.role == .you ? nil : asked)) }
+    else {
+      VStack(alignment: .leading, spacing: 6) {
+        Message(m: m).modifier(MessageActions(m: m, chat: a, asked: m.role == .you ? nil : asked))
+        if a.isChief && m.role == .agent && newestAnswer && prior.first?.role == .tool && prior.first?.card != "met" {
+          AlfredWorkedLine(steps: prior)
+        }
+      }
+    }
   }
   /// What it changed. Read when something new was said.
   private func load() async {
@@ -187,6 +197,7 @@ import SwiftUI
   private var canStop: Bool { d.canStop(a) }
   private var workingLine: some View {
     HStack(spacing: 10) {
+      if a.isChief { Bot(size: 16, pose: pose) }
       Text(d.chats[a.id]?.live?.verb ?? (a.doing.isEmpty ? a.state.label : a.doing)).lineLimit(1)
       if a.state == .working { Dots() }
       KeyNote(chat: a.id)

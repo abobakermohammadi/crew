@@ -402,6 +402,8 @@ export async function start(env = process.env, opts = {}) {
   let pc;
   const pcOf = () => (pc ??= import('./pc.mjs').then((m) => m.createPc({ env, home: config.home, config, folderOf: async (id) => extras.projects?.folderOfProject?.(id),
     accounts: extras.projects && { list: () => extras.projects.accounts(), withAccount: (id, start) => extras.projects.withAccount(id, start) } })));
+  let skills;
+  const skillsOf = () => (skills ??= import('./skills.mjs').then((m) => m.createSkills({ home: config.home, dir: config.dir, ...(opts.skills || {}) })));
   const ownApp = (req) => {
     if (req.tgSession || isProxiedRequest(req) || !loopback(req) || req.headers.origin) throw new Failure(403, 'Do this in Crew on this PC.');
   };
@@ -491,6 +493,17 @@ export async function start(env = process.env, opts = {}) {
     'GET /v1/brief': () => thinking.brief(),
     'GET /v1/limits': () => readLimits(),
     // What went wrong, for the owner's own app only. The server never sends it anywhere.
+    'GET /v1/skills': async (req) => (ownApp(req), (await skillsOf()).list()),
+    'GET /v1/skills/preview': async (req, q) => (ownApp(req), (await skillsOf()).preview(q.get('id'))),
+    'POST /v1/skills': async (req) => {
+      ownApp(req);
+      const b = await json(req, 64 * 1024);
+      const s = await skillsOf();
+      if (b.action === 'preview') return s.preview(b.id);
+      if (b.action === 'add') return s.add(b);
+      if (b.action === 'remove') return s.remove(b);
+      throw new Failure(400, 'Say preview, add or remove.');
+    },
     'GET /v1/struggles': async (req) => (ownApp(req), struggles.view()),
     'POST /v1/struggles': async (req) => {
       ownApp(req);

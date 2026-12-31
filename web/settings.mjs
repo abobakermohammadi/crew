@@ -2,9 +2,9 @@
 import { el, div, small, row, gap, button, modal, icon } from './ui.mjs';
 
 // In their groups, with the words that find them.
-const GROUPS = [['Profile', 'Accounts', 'Usage', 'Struggles', 'Plugins'], ['Appearance', 'Notifications'], ['Devices', 'This PC'], ['Alfred', 'Telegram', 'About']];
-const ICONS = { Struggles: 'bell', Plugins: 'plug', Notifications: 'bell', Alfred: 'bot', Telegram: 'phone', Profile: 'face', Accounts: 'user', Usage: 'gauge', Appearance: 'moon', Devices: 'phone', 'This PC': 'pc', 'From others': 'folder', About: 'info' };
-const WORDS = { Struggles: 'problems wrong failures errors report send bug', Plugins: 'connectors skills connect', Notifications: 'notify alerts', Alfred: 'memory knows forget', Telegram: 'telegram bot alfred botfather phone', Profile: 'name you', Accounts: 'codex claude sign in login', Usage: 'limits reset week hours', Appearance: 'zoom size look sidebar cards', Devices: 'iphone watch mac pair connect away home tailscale android github share send', 'This PC': 'windows health memory storage apps', 'From others': 'pull requests contributions github pr others', About: 'version licences' };
+const GROUPS = [['Profile', 'Accounts', 'Usage', 'Struggles', 'Plugins', 'Skills'], ['Appearance', 'Notifications'], ['Devices', 'This PC'], ['Alfred', 'Telegram', 'About']];
+const ICONS = { Struggles: 'bell', Plugins: 'plug', Skills: 'book', Notifications: 'bell', Alfred: 'bot', Telegram: 'phone', Profile: 'face', Accounts: 'user', Usage: 'gauge', Appearance: 'moon', Devices: 'phone', 'This PC': 'pc', 'From others': 'folder', About: 'info' };
+const WORDS = { Struggles: 'problems wrong failures errors report send bug', Plugins: 'connectors connect', Skills: 'skills claude codex opencode antigravity add remove', Notifications: 'notify alerts', Alfred: 'memory knows forget', Telegram: 'telegram bot alfred botfather phone', Profile: 'name you', Accounts: 'codex claude sign in login', Usage: 'limits reset week hours', Appearance: 'zoom size look sidebar cards', Devices: 'iphone watch mac pair connect away home tailscale android github share send', 'This PC': 'windows health memory storage apps', 'From others': 'pull requests contributions github pr others', About: 'version licences' };
 let repoOwner = false;
 export const setRepoOwner = (value) => (repoOwner = !!value);
 export const matching = (query, { owner = repoOwner } = {}) => {

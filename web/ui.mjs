@@ -89,6 +89,7 @@ const paths = {
   back: 'M15 5l-7 7 7 7',
   user: 'M16 7a4 4 0 1 0-8 0 4 4 0 1 0 8 0M4 21a8 7 0 0 1 16 0',
   plug: 'M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5',
+  book: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z',
   bell: 'M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4',
   face: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M8 14q4 4 8 0M9 9h.01M15 9h.01',
   gauge: 'M4 18a9 9 0 1 1 16 0M12 14l4-4',
@@ -99,7 +100,7 @@ const paths = {
   bot: 'M3 6h18v10h-3v3h-2v-3H8v3H6v-3H3zM8 10v2m8-2v2',
 };
 export function icon(name) {
-  if (name === 'alfred') return div('face', div('left'), div('right'));
+  if (name === 'alfred') return div('face', el('span', 'eyes', div('left'), div('right')));
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg'),
     p = document.createElementNS(ns, 'path');

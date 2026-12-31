@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The pages of the Settings window, in their groups.
 enum SettingsPage: String, CaseIterable, Identifiable {
-  case profile, accounts, usage, struggles, plugins, appearance, notifications, devices, mac, fromOthers, alfred, telegram, about
+  case profile, accounts, usage, struggles, plugins, skills, appearance, notifications, devices, mac, fromOthers, alfred, telegram, about
   var id: String { rawValue }
   /// Plugins and From others get their entries only when available.
   static let groups: [[SettingsPage]] = [[.profile, .accounts, .usage, .struggles], [.appearance, .notifications], [.devices, .mac], [.alfred, .telegram, .about]]
@@ -21,6 +21,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .usage: "gauge.with.needle"
     case .struggles: "exclamationmark.bubble"
     case .plugins: "powerplug"
+    case .skills: "book.closed"
     case .appearance: "circle.lefthalf.filled"
     case .notifications: "bell"
     case .devices: "iphone"
@@ -39,6 +40,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .usage: "limits reset week hours"
     case .struggles: "problems wrong failures errors report send bug"
     case .plugins: "connectors skills"
+    case .skills: "skills claude codex opencode antigravity add remove"
     case .appearance: "zoom size look dark grey"
     case .notifications: "notify sound dock badge alerts"
     case .devices: "iphone watch windows pc qr pair connect away home tailscale"
@@ -49,9 +51,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .about: "version licences"
     }
   }
-  static func matching(_ query: String, plugins: Bool = false, owner: Bool = false) -> [[SettingsPage]] {
+  static func matching(_ query: String, plugins: Bool = false, skills: Bool = false, owner: Bool = false) -> [[SettingsPage]] {
     let q = query.trimmingCharacters(in: .whitespaces)
-    var groups = plugins ? [Self.groups[0] + [.plugins]] + Self.groups.dropFirst() : Self.groups
+    var first = Self.groups[0]
+    if plugins { first.append(.plugins) }
+    if skills { first.append(.skills) }
+    var groups = [first] + Array(Self.groups.dropFirst())
     if owner { groups[2] = groups[2] + [.fromOthers] }
     if q.isEmpty { return groups }
     return groups.map { $0.filter { ($0.title + " " + $0.words).localizedCaseInsensitiveContains(q) } }.filter { !$0.isEmpty }
@@ -100,9 +105,14 @@ struct SettingsWindow: View {
       .task {
         // Entries only where the server answers.
         struct Answer: Decodable {}
-        guard !d.demo, let client = d.client else { return }
+        if d.demo { d.hasSkills = true; return }
+        guard let client = d.client else { return }
         let answer: Answer? = try? await client.get("v1/plugins")
         d.hasPlugins = answer != nil
+        if d.sameMac {
+          let skillsAnswer: Answer? = try? await client.get("v1/skills")
+          d.hasSkills = skillsAnswer != nil
+        }
         if LocalCrew.available {
           let pr = try? await client.fromOthers()
           d.isRepoOwner = pr?.owner == true
@@ -116,9 +126,9 @@ struct SettingsWindow: View {
         HStack(spacing: 8) {
           Image(systemName: "magnifyingglass").foregroundStyle(Theme.dim)
           TextField("Search", text: $query).textFieldStyle(.plain)
-            .onSubmit { if let first = SettingsPage.matching(query, plugins: d.hasPlugins, owner: d.isRepoOwner).first?.first { d.settings = first } }
+            .onSubmit { if let first = SettingsPage.matching(query, plugins: d.hasPlugins, skills: d.hasSkills || d.sameMac, owner: d.isRepoOwner).first?.first { d.settings = first } }
         }.padding(.horizontal, 10).frame(height: Look.s(32)).background(Theme.paper.opacity(0.06), in: RoundedRectangle(cornerRadius: 8)).padding(.bottom, 8)
-        ForEach(Array(SettingsPage.matching(query, plugins: d.hasPlugins, owner: d.isRepoOwner).enumerated()), id: \.offset) { i, group in
+        ForEach(Array(SettingsPage.matching(query, plugins: d.hasPlugins, skills: d.hasSkills || d.sameMac, owner: d.isRepoOwner).enumerated()), id: \.offset) { i, group in
           if i > 0 { Divider().padding(.vertical, 6) }
           ForEach(group) { item in
             Button { d.settings = item } label: {
@@ -143,11 +153,17 @@ struct SettingsWindow: View {
     case .usage: scrolled { UsagePage() }
     case .struggles: scrolled { StrugglesPage() }
     case .plugins: PluginsPage().padding(20)
+    case .skills: SkillsPage().padding(20)
     case .appearance: scrolled { AppearancePage() }
     case .notifications: scrolled { NotificationsPage() }
     case .devices: scrolled { DevicesPage() }
     case .fromOthers: scrolled { FromOthersPage() }
-    case .alfred: scrolled { MemoryPage() }
+    case .alfred: scrolled {
+      VStack(alignment: .leading, spacing: 18) {
+        Toggle("Show Alfred on screen", isOn: Binding(get: { d.alfredOnScreen }, set: { d.alfredOnScreen = $0 }))
+        MemoryPage()
+      }
+    }
     case .telegram: scrolled { TelegramPage() }
     case .about: scrolled { AboutPage() }
     }

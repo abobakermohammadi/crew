@@ -88,6 +88,12 @@ const machines = ['MacBook', 'Windows PC'].map((name, i) => ({
     : ['Google Chrome', 'Xcode', 'Claude', 'Preview']
   ).map((name, j) => ({ name, id: j, agent: j === 2, mem: [1980, 1320, 742, 210][j] * 1e6 })),
 }));
+const yesterday1953 = (() => {
+  const d = new Date(now);
+  d.setDate(d.getDate() - 1);
+  d.setHours(19, 53, 0, 0);
+  return d.getTime();
+})();
 export const demo = {
   state: {
     agents: [
@@ -145,12 +151,28 @@ export const demo = {
   ],
   memory: { items: [{ body: 'Keep the design simple and easy to read.' }] },
   chat,
-  chief: messages(
-    'What needs attention?',
-    'Two things.\n- **Fieldnotes** wants to run the sharing tests\n- **Atlas** is still smoothing the zoom\n\nI would allow the tests first.',
-    'What can I try while they finish?',
-    'Open a saved article in airplane mode. Its photos should be there, and reopening it should take you back to the same paragraph.',
-  ),
+  chief: [
+    { role: 'you', text: 'What needs attention?', at: yesterday1953 },
+    {
+      role: 'agent',
+      at: yesterday1953 + 25000,
+      steps: [
+        { name: '', text: 'Checked Fieldnotes and Atlas', status: 'ok', durationMs: 420 },
+        { name: '', text: 'Read 1 open approval', status: 'ok', durationMs: 180 },
+      ],
+      text: 'Two things.\n- **Fieldnotes** wants to run the sharing tests\n- **Atlas** is still smoothing the zoom\n\nI would allow the tests first.',
+    },
+    { role: 'you', text: 'What can I try while they finish?', at: now - 120000 },
+    {
+      role: 'agent',
+      at: now - 115000,
+      steps: [
+        { name: '', text: 'Checked OfflineTests.swift', status: 'ok', durationMs: 1400 },
+        { name: '', text: 'Verified saved article cache', status: 'ok', durationMs: 1500 },
+      ],
+      text: 'Open a saved article in airplane mode. Its photos should be there, and reopening it should take you back to the same paragraph.',
+    },
+  ],
   space: {
     total: 531000,
     max: 1000000,
@@ -192,3 +214,83 @@ export const demo = {
     'Better than round 3. One thing left, the top bar is busy.',
   ].map((text, i) => ({ from: ['Opus', 'Astra', 'Neon', 'owner', 'Sonnet', 'Terra', 'Opus'][i], text })),
 };
+
+const demoSkillCatalog = [
+  ['test-driven-development', 'Test-driven development', 'Write a failing test before writing the code that makes it pass.', 'Jesse Vincent', 'MIT', 'obra/superpowers', '522986dabe61efd8bee711a6ffe30df679cf6195'],
+  ['writing-plans', 'Writing plans', 'Turn a goal into small, step-by-step tasks before editing files.', 'Jesse Vincent', 'MIT', 'obra/superpowers', '522986dabe61efd8bee711a6ffe30df679cf6195'],
+  ['verification-before-completion', 'Verify before finishing', 'Run the real checks and read their output before saying work is done.', 'Jesse Vincent', 'MIT', 'obra/superpowers', '522986dabe61efd8bee711a6ffe30df679cf6195'],
+  ['requesting-code-review', 'Code review checklist', 'Check your own changes for bugs and missing tests before sharing them.', 'Jesse Vincent', 'MIT', 'obra/superpowers', '522986dabe61efd8bee711a6ffe30df679cf6195'],
+  ['frontend-design', 'Frontend design', 'Design web pages with clear layout and type instead of generic templates.', 'Anthropic', 'Apache-2.0', 'anthropics/skills', '719bc4d770751e89b8937629f83a2f87bcdef070'],
+  ['brand-guidelines', 'Brand guidelines', 'Keep colours, fonts and visual style consistent across pages and documents.', 'Anthropic', 'Apache-2.0', 'anthropics/skills', '719bc4d770751e89b8937629f83a2f87bcdef070'],
+  ['internal-comms', 'Team updates', 'Draft short status updates, newsletters and clear team answers.', 'Anthropic', 'Apache-2.0', 'anthropics/skills', '719bc4d770751e89b8937629f83a2f87bcdef070'],
+  ['security-threat-model', 'Safety check for apps', 'List what could go wrong in a system and how each risk is blocked.', 'OpenAI', 'Apache-2.0', 'openai/skills', '49f948faa9258a0c61caceaf225e179651397431'],
+  ['define-goal', 'Define a clear goal', 'Turn a rough idea into a clear target before starting work.', 'OpenAI', 'Apache-2.0', 'openai/skills', '49f948faa9258a0c61caceaf225e179651397431'],
+  ['agent-browser', 'Browser control', 'Let an agent open web pages, click buttons and check how they look.', 'Vercel Labs', 'Apache-2.0', 'vercel-labs/agent-browser', 'e8d8cd2531f4b945c2d442b23cdadad7f80d3b80'],
+].map(([id, title, summary, author, license, repository, commit]) => ({
+  id, name: id, title, summary, author, license, repository, commit, fileCount: 1,
+  installedTools: id === 'writing-plans' ? ['claude', 'codex'] : [],
+  crewTools: id === 'writing-plans' ? ['claude', 'codex'] : [],
+}));
+
+const demoSkillTools = [
+  {
+    id: 'claude', name: 'Claude', folder: '~/.claude/skills', exists: true,
+    skills: [
+      { id: 'writing-plans', name: 'writing-plans', summary: 'Turn a goal into small, step-by-step tasks before editing files.', addedByCrew: true, removable: true },
+      { id: 'fieldnotes-style', name: 'fieldnotes-style', summary: 'Keep story headings short and plain.', addedByCrew: false, removable: false },
+    ],
+  },
+  {
+    id: 'codex', name: 'Codex', folder: '~/.codex/skills', exists: true,
+    skills: [
+      { id: 'writing-plans', name: 'writing-plans', summary: 'Turn a goal into small, step-by-step tasks before editing files.', addedByCrew: true, removable: true },
+    ],
+  },
+  { id: 'opencode', name: 'OpenCode', folder: '~/.agents/skills', exists: true, skills: [] },
+  { id: 'antigravity', name: 'Antigravity', folder: '~/.gemini/skills', exists: false, skills: [] },
+];
+
+const demoSkillLinks = [
+  ['docx', 'Word documents (docx)', 'Create and edit Word documents — open on GitHub.'],
+  ['pdf', 'PDF files (pdf)', 'Read, fill and create PDF files — open on GitHub.'],
+  ['pptx', 'Slide decks (pptx)', 'Build and edit PowerPoint presentations — open on GitHub.'],
+  ['xlsx', 'Spreadsheets (xlsx)', 'Read, clean and build spreadsheets — open on GitHub.'],
+].map(([id, name, summary]) => ({
+  id, name, summary, author: 'Anthropic', repository: 'anthropics/skills',
+  url: `https://github.com/anthropics/skills/tree/719bc4d770751e89b8937629f83a2f87bcdef070/skills/${id}`,
+}));
+
+// Not part of the made-up state: it has functions, and the state is copied.
+Object.defineProperty(demo, 'skillsDemo', { value: {
+  data: { tools: demoSkillTools, catalog: demoSkillCatalog, links: demoSkillLinks },
+  preview(item) {
+    const text = `---\nname: ${item.name}\ndescription: ${item.summary}\n---\n\n# ${item.title}\n\n${item.summary}\n\n1. Check the goal first.\n2. Work in small steps.\n3. Verify before finishing.`;
+    return {
+      ...item,
+      files: [{ path: 'SKILL.md', sha256: 'demo-' + item.id, size: text.length, script: false, text }],
+      destinations: demoSkillTools.map((t) => ({
+        id: t.id, name: t.name, folder: t.folder, target: `${t.folder}/${item.name}`,
+        exists: t.skills.some((s) => s.name === item.name),
+      })),
+    };
+  },
+  add(preview, tools) {
+    for (const tid of tools) {
+      const t = demoSkillTools.find((x) => x.id === tid);
+      if (t && !t.skills.some((s) => s.name === preview.name)) {
+        t.exists = true;
+        t.skills.push({ id: preview.id, name: preview.name, summary: preview.summary, addedByCrew: true, removable: true });
+      }
+    }
+    const c = demoSkillCatalog.find((x) => x.id === preview.id);
+    if (c) c.installedTools = demoSkillTools.filter((t) => t.skills.some((s) => s.name === c.name)).map((t) => t.id);
+    return demo.skillsDemo.data;
+  },
+  remove(name, toolId) {
+    const t = demoSkillTools.find((x) => x.id === toolId);
+    if (t) t.skills = t.skills.filter((s) => s.name !== name);
+    const c = demoSkillCatalog.find((x) => x.name === name);
+    if (c) c.installedTools = demoSkillTools.filter((x) => x.skills.some((s) => s.name === name)).map((x) => x.id);
+    return demo.skillsDemo.data;
+  },
+} });
