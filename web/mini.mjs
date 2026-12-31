@@ -13,6 +13,7 @@ import {
   miniIcon,
   newChatView,
   pageStateView,
+  pairingView,
   requestsView,
   roomView,
   roomsView,
@@ -347,7 +348,7 @@ const app = {
     if (page === 'connectors' && !this.data.plugins) this.loadPlugins();
     if (page === 'struggles' && !this.data.struggles) this.loadStruggles();
     if (page === 'computer' && !this.data.machines) this.loadHealth();
-    if (page === 'settings' && !this.data.tailscale) this.loadTailscale();
+    if (page === 'settings' && api.mode !== 'relay' && !this.data.tailscale) this.loadTailscale();
     if (page === 'everything') {
       if (!this.data.machines) this.loadHealth();
       if (!this.data.tools) this.loadLimits();
@@ -486,7 +487,15 @@ const app = {
     rs.answered = true;
     this.render();
     try {
-      if (!isDemo) await api.post('answer', { id: req.id, behavior, ...(answers && Object.keys(answers).length ? { answers } : {}) });
+      if (!isDemo) {
+        await api.post('answer', {
+          approval: req.id,
+          id: req.id,
+          behavior,
+          ...(req.approvalHash ? { approvalHash: req.approvalHash } : {}),
+          ...(answers && Object.keys(answers).length ? { answers } : {}),
+        });
+      }
       if (this.data.state?.approvals) {
         this.data.state.approvals = this.data.state.approvals.filter((x) => x.id !== req.id);
       }
@@ -780,6 +789,7 @@ const app = {
     else if (page === 'computer') view = computerView(this);
     else if (page === 'settings') view = settingsView(this);
     else if (page === 'welcome') view = welcomeView(this);
+    else if (page === 'pairing') view = pairingView({ code: '482917', state: 'waiting', onRetry: () => location.reload() });
     else view = homeView(this);
 
     const banner = this.offline
@@ -827,6 +837,13 @@ async function boot() {
     return;
   }
   try {
+    if (api.mode === 'relay') {
+      api.onPairing((p) => {
+        if (p.state !== 'paired') {
+          root.replaceChildren(pairingView({ ...p, onRetry: () => location.reload() }));
+        }
+      });
+    }
     await api.signIn();
     await app.loadState();
     const w = await api.get('welcome?device=mini').catch(() => null);
@@ -839,7 +856,7 @@ async function boot() {
     app.render();
   } catch (err) {
     const box = pageStateView({
-      error: err?.message || 'Open this from your Telegram bot over Tailscale Serve.',
+      error: err?.message || 'Open this from your Telegram bot.',
       onRetry: () => location.reload(),
     });
     root.replaceChildren(box);

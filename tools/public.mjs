@@ -36,6 +36,7 @@ export const ALLOWED_DIRS = [
   'chief',
   'rooms',
   'locker',
+  'relay',
   'plugins',
   'desktop',
   'apple',

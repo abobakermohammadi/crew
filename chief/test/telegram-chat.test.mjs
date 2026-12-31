@@ -30,3 +30,15 @@ test('mirror is silent, commands reach Alfred, strangers are ignored, and stop i
   assert.ok(calls.some((c) => c.method === 'sendMessage' && c.body.text === 'Stopped.'));
   bot.stop();
 });
+
+
+test('Telegram network and server errors never expose the token', async () => {
+  const token = 'fake-private-token';
+  const network = createTelegram({ config: { telegram: { token, ownerChatId: 7 } }, chief: {}, fetchImpl: async url => { throw new Error('fetch failed: ' + url); } });
+  await assert.rejects(network.send({ text: 'hello' }), e => !String(e.stack).includes(token) && /did not answer/.test(e.message));
+  await assert.rejects(network.poll(), e => !String(e.stack).includes(token));
+  const media = createTelegram({ config: { telegram: { token, ownerChatId: 7 } }, chief: {}, fetchImpl: async url => { if (url.endsWith('/getFile')) return { json: async () => ({ ok: true, result: { file_path: 'test' } }) }; throw new Error(url); } });
+  await assert.rejects(media.handle({ message: { from: { id: 7 }, chat: { id: 7, type: 'private' }, voice: { file_id: 'x' } } }), e => !String(e.stack).includes(token));
+  const rejected = createTelegram({ config: { telegram: { token, ownerChatId: 7 } }, chief: {}, fetchImpl: async () => ({ status: 400, json: async () => ({ ok: false, error_code: token }) }) });
+  await assert.rejects(rejected.send({ text: 'hello' }), e => !String(e.stack).includes(token));
+});

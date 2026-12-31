@@ -50,7 +50,7 @@ export function copyFiles(from, to) {
 }
 
 // The server's own code, for a PC on its own. In the package it lies under server/, in a checkout beside windows/.
-const SERVER = ['gateway', 'plugins', 'rooms', 'chief', 'locker'];
+const SERVER = ['gateway', 'plugins', 'rooms', 'chief', 'locker', 'relay'];
 const WANTED = /\.(mjs|json|md)$|^crew-browser$/;
 export function serverFiles(root) {
   const out = [];

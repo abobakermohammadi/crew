@@ -2068,3 +2068,28 @@ dialog.skillPreview {
   font-size: 12px;
   line-height: 18px;
 }
+
+.tgDigits {
+  margin: 0;
+  font-size: 34px;
+  line-height: 42px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.tgPair {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.tgMore summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+.tgMore[open] {
+  display: grid;
+  gap: 8px;
+}

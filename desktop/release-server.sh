@@ -14,7 +14,7 @@ new="$root/.new-$build"
 trap 'rm -rf "$new"; rmdir "$root/.lock"' EXIT
 
 mkdir -p "$new"
-for part in gateway rooms chief locker windows tools web $([ -d "$repo/plugins" ] && echo plugins); do
+for part in gateway rooms chief locker relay windows tools web $([ -d "$repo/plugins" ] && echo plugins); do
   rsync -a --exclude test --exclude node_modules --exclude .build --exclude '*.zip' "$repo/$part/" "$new/$part/"
 done
 # The Android kit goes whole: its own tests and scripts are part of it.

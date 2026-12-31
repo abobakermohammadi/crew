@@ -6,13 +6,13 @@ import path from 'node:path';
 import { createTelegramSetup } from '../telegram.mjs';
 
 const token = '123456789:' + 'A'.repeat(35);
-function fixture(fetchImpl, now = Date.now) {
+function fixture(fetchImpl, now = Date.now, relay = null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-tg-test-'));
   const secret = { value: null, async put(v) { this.value = v; }, async get() { return this.value; }, async remove() { this.value = null; } };
   const uses = [];
   const picture = path.join(dir, 'picture.jpg');
   fs.writeFileSync(picture, 'fake image');
-  const setup = createTelegramSetup({ dir, vault: secret, picture, use: async (x) => uses.push(x), fetchImpl, pause: async () => {}, now });
+  const setup = createTelegramSetup({ dir, vault: secret, picture, use: async (x) => uses.push(x), relay, fetchImpl, pause: async () => {}, now });
   return { dir, secret, uses, setup, clean: () => { setup.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
 
@@ -174,5 +174,33 @@ test('QR represents the private link and appearance can be left untouched', asyn
     await until(() => f.setup.view().look !== 'working');
     assert.equal(f.setup.view().look, 'off');
     assert.ok(api.calls.includes('setMyCommands'));
+  } finally { f.clean(); }
+});
+
+
+test('relay choice is applied before it starts and missing consent stays off', async () => {
+  for (const [choice, expected] of [[undefined, false], [false, false], [true, true]]) {
+    const api = telegramFake(), calls = [];
+    const relay = { status: () => ({}), setConfig: async (v) => calls.push(['config', v.enabled]), start: async () => calls.push(['start']), menuUrl: () => null };
+    const f = fixture(api.fetchImpl, Date.now, relay);
+    try {
+      const view = await f.setup.change({ do: 'token', token });
+      await api.deliver([update(1, codeOf(view))]);
+      await f.setup.change({ do: 'yes', enabled: choice });
+      assert.deepEqual(calls, [['config', expected], ['start']]);
+    } finally { f.clean(); }
+  }
+});
+
+
+test('relay configuration failure does not start a connection', async () => {
+  const api = telegramFake(), calls = [];
+  const relay = { status: () => ({}), setConfig: async () => { throw new Error('failure'); }, start: async () => calls.push('start'), stop: () => calls.push('stop') };
+  const f = fixture(api.fetchImpl, Date.now, relay);
+  try {
+    const view = await f.setup.change({ do: 'token', token });
+    await api.deliver([update(1, codeOf(view))]);
+    assert.equal((await f.setup.change({ do: 'yes', enabled: false })).step, 'done');
+    assert.deepEqual(calls, ['stop']);
   } finally { f.clean(); }
 });

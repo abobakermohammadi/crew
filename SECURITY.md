@@ -120,6 +120,24 @@ Restart the gateway and run `node gateway/pair.mjs` to pair each device again.
 
 ---
 
+## 7. Telegram Mini App Relay (`relay/`)
+
+**What the walls do:**
+- Every user creates their own Telegram bot. The bot token stays only on the computer (Keychain/DPAPI) and never goes to the relay.
+- Frames between the mini app and computer are end-to-end encrypted with WebCrypto (P-256 ECDH, HKDF, AES-256-GCM, monotonic counters, Ed25519 computer identity challenge + handshake signature).
+- Telegram `initData` is sent only inside the encrypted channel and verified on the computer (HMAC, 5 minutes, linked owner id).
+- New phones require matching 6 digits (with a full 256-bit commitment) and explicit confirmation on the computer; changed phone keys ask again.
+- The mini app is limited to paired-phone routes only (`isPairedPhoneRoute`). Risky approvals (anything not clearly harmless reading, tests, or builds in the project folder) can be allowed only on the computer; text changes void approvals.
+- Limits: 1 MB/frame, 1 computer + 2 phones/place, 3,000 frames/day/computer, daily whole-relay cap well under Cloudflare's free plan, per-IP daily cap on new places (salted daily hash only), 30-day inactivity wipe, and a global `RELAY_ENABLED` off switch.
+
+**What the walls do not do (honest limit):**
+- The mini app page itself is served by the relay's owner. Someone who breaks into that Cloudflare account could ship a modified page and see or do what the mini app itself can do (paired-phone routes only). The owner must enable two-step login. The code is open, and hashes of served files are in `relay/ASSET-SHA256.txt`. The CSP permits scripts only from the relay itself.
+- The relay can see IP addresses and connection timing, though not bot tokens, Telegram ids, or message contents.
+- The owner-only relay health controls are unfinished. The daily admission cap does not prevent requests after the cap from invoking the Worker and consuming the shared Cloudflare allowance.
+- In the current gateway, the public approval snapshot does not establish the action’s tool and working directory. The relay therefore treats these approvals as risky and requires the computer.
+
+---
+
 ## Reporting a Vulnerability
 
 Please do not open public issues with tokens, pairing links, private logs, or exploit details against someone else's machine. Report security issues privately through GitHub's private vulnerability reporting on the repository (or contact the maintainer directly).

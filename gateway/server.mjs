@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createOwnerMessages } from './owner-messages.mjs';
 import { createUpdater } from './update.mjs';
@@ -39,7 +40,17 @@ import { createThinking } from './thinking.mjs';
 import { createStruggles, attach as attachStruggles } from './struggles.mjs';
 import { createTelegramSetup } from './telegram.mjs';
 import { telegramVault } from './telegram-vault.mjs';
+import { createRelayClient } from './relay.mjs';
 import { checkTailscaleServe, createTelegramSessions, hasTokenInQuery, isPairedPhoneRoute, isProxiedRequest, miniAppHeaders, resolveMiniStatic } from './telegram-session.mjs';
+
+// Packaged address can change with a Crew update; custom addresses stay local.
+function defaultRelayAddress() {
+  try {
+    return JSON.parse(fs.readFileSync(new URL('../relay/address.json', import.meta.url), 'utf8')).address || '';
+  } catch {
+    return '';
+  }
+}
 
 const MAX_JSON = 128 * 1024;
 const MAX_SEND = Math.ceil(MAX_ATTACHED * 4 / 3) + 1024 * 1024; // allow JSON-escaped slashes from Swift
@@ -279,10 +290,37 @@ export async function start(env = process.env, opts = {}) {
     modules: opts.modules, projectsOptions: { live: phone }, ...opts.extras,
   });
   const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
+  let routes = {};
+  const dispatchRelay = async ({ method, path: reqPath, body }) => {
+    const parsed = new URL(reqPath, 'https://crew.invalid');
+    const name = `${method} ${parsed.pathname}`;
+    const handler = routes[name] ?? extras.routes[name] ?? extras.rooms(name);
+    if (!handler) throw new Failure(404, 'There is nothing here.');
+    const payload = body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body));
+    const fakeReq = Readable.from(payload.length ? [payload] : []);
+    fakeReq.method = method;
+    fakeReq.url = reqPath;
+    fakeReq.headers = { 'content-type': 'application/json', 'content-length': String(payload.length) };
+    fakeReq.socket = { remoteAddress: '127.0.0.1' };
+    fakeReq.tgSession = { userId: tgConfig()?.ownerId, via: 'relay' };
+    const ctrl = new AbortController();
+    return handler(fakeReq, parsed.searchParams, ctrl.signal);
+  };
+  const relay = opts.relay || createRelayClient({
+    dir: config.dir,
+    credentials: () => tgConfig(),
+    dispatch: dispatchRelay,
+    getApproval: (id) => (state.snapshot().approvals || []).find((a) => a.id === id) || null,
+    relayUrl: opts.relayUrl ?? env.CREW_RELAY_URL ?? defaultRelayAddress(),
+    enabled: opts.relayEnabled ?? false,
+    allowLoopback: Boolean(opts.relayAllowLoopback),
+    ...(opts.relayOptions || {}),
+  });
   telegram = createTelegramSetup({
     dir: config.dir,
     vault: opts.telegramVault || telegramVault(config.dir),
     picture: path.join(webDir, 'alfred-telegram.jpg'),
+    relay,
     use: async (t) => { await extras.wake(); return extras.chief?.useTelegram?.(t); },
     ...(opts.telegramSetup || {}),
   });
@@ -417,7 +455,7 @@ export async function start(env = process.env, opts = {}) {
     },
     ...(opts.update || {}),
   });
-  const routes = {
+  routes = {
     'GET /v1/state': (req, q, signal) => state.read({ since: q.get('since'), wait: seconds(q), signal }),
     'GET /v1/state/older': () => (deck.older ? deck.older() : { sessions: [] }),
     'GET /v1/chat': (req, q, signal) => chat.read({ agent: q.get('agent'), limit: q.get('limit'), since: q.get('since'), wait: seconds(q), signal }),
@@ -763,6 +801,7 @@ export async function start(env = process.env, opts = {}) {
   });
 
   const close = () => {
+    relay?.stop?.();
     telegram.close();
     struggles.gatewayClose();
     const stopping = browser?.close(); // Crew Browser

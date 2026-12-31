@@ -2,6 +2,7 @@
 import { el, div, small, button, notice } from './ui.mjs';
 
 export function telegram({ get, post, redraw, visible }) {
+  let relayDraft = null, miniChoice = true, moreOpen = false;
   let data = null,
     error = '',
     busy = false,
@@ -97,6 +98,38 @@ export function telegram({ get, post, redraw, visible }) {
     return canvas;
   };
 
+  const NOTICE = "The app inside Telegram runs through Crew's relay. It passes on locked data and cannot read it. It can see your IP address and when you are online.";
+  const miniBox = (on, change) => {
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = on;
+    box.onchange = () => change(box.checked);
+    return el('label', 'tgCheck', box, 'The full app inside Telegram');
+  };
+  /** Phones that use the app inside Telegram: the six digits first, everything else quiet. */
+  const miniCard = (mini) => {
+    const pending = Array.isArray(mini.pending) ? mini.pending : [], phones = Array.isArray(mini.phones) ? mini.phones : [];
+    const words = !mini.enabled ? '' : !mini.relayUrl ? 'It is not there yet. The chat works without it.' : mini.connected ? 'Ready. Press Open in your chat with Alfred.' : 'Connecting…';
+    const address = el('input', 'tgCodeInput');
+    address.type = 'url';
+    address.placeholder = 'https://';
+    address.setAttribute('aria-label', 'Address of your own relay');
+    address.value = relayDraft ?? (mini.relayUrl || '');
+    address.oninput = () => (relayDraft = address.value);
+    const more = el('details', 'tgMore', el('summary', 'muted', 'Advanced'), el('p', 'muted tgPrivacy', 'Your own relay, if you host one.'),
+      div('tgCodeRow', address, button('Save', () => { const relayUrl = address.value; relayDraft = null; return change({ do: 'mini', enabled: !!mini.enabled, relayUrl }); }, 'tgQuiet')));
+    more.open = moreOpen;
+    more.ontoggle = () => (moreOpen = more.open);
+    return div('card tgCard',
+      ...pending.map((p) => div('tgPair', el('p', 'tgDesc', (p.label || 'A phone') + ' wants to open Crew. Does it show the same number?'), el('p', 'tgDigits', /^\d{6}$/.test(p.code || '') ? p.code.slice(0, 3) + ' ' + p.code.slice(3) : ''),
+        div('tgActions', button('Yes, the same', () => change({ do: 'pair_yes', id: p.id }), 'pill'), button('No', () => change({ do: 'pair_no', id: p.id }), 'tgQuiet')))),
+      miniBox(!!mini.enabled, (enabled) => change({ do: 'mini', enabled })),
+      words && el('p', 'tgDesc', words),
+      el('p', 'muted tgPrivacy', mini.notice || NOTICE),
+      ...phones.map((p) => div('tgCodeRow', el('span', 'grow', p.label || 'Phone'), small(p.lastSeenAt ? new Date(p.lastSeenAt).toLocaleString() : ''), button('Disconnect', () => change({ do: 'disconnect_phone', id: p.id }), 'tgQuiet'))),
+      phones.length > 1 && button('Disconnect all phones', () => { if (confirm('Disconnect all phones?')) return change({ do: 'disconnect_all' }); }, 'tgBack'),
+      more);
+  };
   const page = () => {
     const alfredImg = el('img', 'tgAlfred');
     alfredImg.src = '/alfred-telegram.jpg';
@@ -205,7 +238,7 @@ export function telegram({ get, post, redraw, visible }) {
         'tgDisconnect',
         'Disconnect Telegram',
       );
-      return [div('tgPage', hero, card, div('tgBottom', disconnectBtn))];
+      return [div('tgPage', hero, card, data.miniApp && miniCard(data.miniApp), div('tgBottom', disconnectBtn))];
     }
 
     const activeStep = stepState === 'confirm' ? 4 : stepState === 'start' && !backFromStart ? 3 : subStep;
@@ -420,7 +453,7 @@ export function telegram({ get, post, redraw, visible }) {
       const errNode = errMsg ? el('p', 'warnText tgError', errMsg) : null;
       if (errNode) errNode.setAttribute('role', 'alert');
 
-      const yesBtn = button('Yes', () => change({ do: 'yes' }), 'pill', 'Yes, connect this Telegram account');
+      const yesBtn = button('Yes', () => change({ do: 'yes', enabled: miniChoice }), 'pill', 'Yes, connect this Telegram account');
       const noBtn = button('No', () => change({ do: 'no' }), 'tgQuiet', 'No, this is not me');
       yesBtn.disabled = busy;
       noBtn.disabled = busy;
@@ -430,6 +463,8 @@ export function telegram({ get, post, redraw, visible }) {
         div('tgCardHead', el('h4', 'tgCardTitle', names[3]), countBadge(4)),
         el('p', 'tgPerson', data.person || 'Someone'),
         el('p', 'tgDesc', 'Wants to connect on Telegram. Is that you?'),
+        data.miniApp?.relayUrl && miniBox(miniChoice, (on) => (miniChoice = on)),
+        data.miniApp?.relayUrl && el('p', 'muted tgPrivacy', data.miniApp.notice || NOTICE),
         div('tgActions', yesBtn, noBtn),
         (lookNode || lookRetryBtn) && div('tgLookRow', lookNode, lookRetryBtn),
         errNode,

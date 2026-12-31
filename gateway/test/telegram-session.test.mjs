@@ -172,6 +172,12 @@ test('session expiry, revocation, and paired-phone route allowlist', () => {
   assert.equal(isPairedPhoneRoute('POST', '/v1/rooms/0123456789/plan'), false);
   assert.equal(isPairedPhoneRoute('POST', '/v1/rooms/0123456789/go'), false);
   assert.equal(isPairedPhoneRoute('GET', '/v1/devices'), false);
+  for (const [method, route] of [
+    ['GET', '/v1/accounts'], ['GET', '/v1/logins'], ['POST', '/v1/logins'],
+    ['GET', '/v1/plugins'], ['GET', '/v1/plugins/found'], ['POST', '/v1/plugins'],
+    ['GET', '/v1/chief/memory'], ['POST', '/v1/chief/memory'], ['GET', '/v1/chief/journal'],
+    ['POST', '/v1/chief/action'], ['POST', '/v1/chief/media'],
+  ]) assert.equal(isPairedPhoneRoute(method, route), false, `${method} ${route}`);
   assert.equal(isPairedPhoneRoute('POST', '/v1/browser'), false);
   assert.equal(isPairedPhoneRoute('GET', '/v1/logins/adopt'), false);
   assert.equal(isPairedPhoneRoute('POST', '/v1/share'), false);
@@ -317,7 +323,7 @@ test('gateway integration: initData exchange, paired-phone ceiling, no token in 
   assert.equal(out.status, 200);
   assert.equal((await rawRequest(appPort, 'GET', '/v1/state', { headers: tgAuth })).status, 401);
 
-  assert.ok(MINI_CSP.includes("script-src 'self' https://telegram.org"));
+  assert.ok(MINI_CSP.includes("script-src 'self'"));
   assert.ok(!MINI_CSP.includes('unsafe-inline'));
   assert.ok(!MINI_CSP.includes('unsafe-eval'));
 });

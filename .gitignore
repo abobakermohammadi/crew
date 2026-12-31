@@ -16,3 +16,4 @@ screen/build/
 docs/shots/
 desktop/.build-app
 windows/Crew-Windows-full.zip
+.wrangler/

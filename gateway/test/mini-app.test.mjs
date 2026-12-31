@@ -9,77 +9,34 @@ import { CREW_BLACK, createTelegramBridge } from '../../web/mini-tg.mjs';
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'web');
 
-test('mini.html loads only telegram.org externally and has no inline script or style', () => {
+test('mini page loads no foreign script or inline code', () => {
   const html = fs.readFileSync(path.join(webDir, 'mini.html'), 'utf8');
-  assert.match(html, /src="https:\/\/telegram\.org\/js\/telegram-web-app\.js"/);
-  const externalUrls = [...html.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(externalUrls, ['https://telegram.org/js/telegram-web-app.js']);
+  assert.deepEqual([...html.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)], []);
   assert.doesNotMatch(html, /\sstyle=/i);
   assert.doesNotMatch(html, /<script(?![^>]*src=)[^>]*>\s*\S/i);
 });
 
-test('Telegram bridge keeps Crew black theme, wires back button and haptics', () => {
-  const calls = [];
-  let backCb;
-  let themeCb;
-  const props = new Map();
-  const fakeWin = {
-    document: {
-      documentElement: {
-        style: {
-          backgroundColor: '',
-          setProperty: (k, v) => props.set(k, v),
-        },
-      },
-    },
-    Telegram: {
-      WebApp: {
-        initData: 'auth_date=1700000000&hash=abc',
-        safeAreaInset: { top: 44, bottom: 34 },
-        ready: () => calls.push('ready'),
-        expand: () => calls.push('expand'),
-        setHeaderColor: (c) => calls.push(['header', c]),
-        setBackgroundColor: (c) => calls.push(['bg', c]),
-        setBottomBarColor: (c) => calls.push(['bar', c]),
-        onEvent: (ev, cb) => {
-          if (ev === 'themeChanged') themeCb = cb;
-        },
-        BackButton: {
-          show: () => calls.push('back:show'),
-          hide: () => calls.push('back:hide'),
-          onClick: (cb) => (backCb = cb),
-        },
-        HapticFeedback: {
-          impactOccurred: (w) => calls.push(['impact', w]),
-          notificationOccurred: (k) => calls.push(['notify', k]),
-          selectionChanged: () => calls.push('select'),
-        },
-      },
-    },
-  };
-  const bridge = createTelegramBridge(fakeWin);
+test('Telegram bridge uses address data and authenticated web events', () => {
+  const calls = [], props = new Map();
+  let listener, back = 0;
+  const parent = { postMessage: (message, origin) => calls.push([JSON.parse(message), origin]) };
+  const win = { parent, location: { hash: '#p=place&tgWebAppData=auth_date%3D1%26hash%3Dabc' },
+    document: { documentElement: { style: { setProperty: (k, v) => props.set(k, v) } } },
+    addEventListener: (_, cb) => { listener = cb; } };
+  const bridge = createTelegramBridge(win);
   bridge.init();
-  assert.equal(bridge.getInitData(), 'auth_date=1700000000&hash=abc');
-  assert.ok(calls.includes('ready'));
-  assert.ok(calls.includes('expand'));
-  assert.deepEqual(calls.find((c) => Array.isArray(c) && c[0] === 'header'), ['header', CREW_BLACK]);
-  assert.deepEqual(calls.find((c) => Array.isArray(c) && c[0] === 'bg'), ['bg', CREW_BLACK]);
-  assert.equal(props.get('--safe-top'), '44px');
-  assert.equal(props.get('--safe-bottom'), '34px');
-
-  // Theme stays black even after Telegram sends themeChanged
-  props.set('--page', '#ffffff');
-  themeCb();
+  assert.equal(bridge.getInitData(), 'auth_date=1&hash=abc');
   assert.equal(props.get('--page'), CREW_BLACK);
-
-  let popped = 0;
-  bridge.setBack(true, () => popped++);
-  backCb();
-  assert.equal(popped, 1);
-  assert.ok(calls.includes('back:show'));
-
+  assert.ok(calls.some(([m, origin]) => m.eventType === 'web_app_ready' && origin === 'https://web.telegram.org'));
+  bridge.setBack(true, () => back++);
+  listener({ source: parent, origin: 'https://evil.example', data: JSON.stringify({ eventType: 'back_button_pressed' }) });
+  assert.equal(back, 0);
+  listener({ source: parent, origin: 'https://web.telegram.org', data: JSON.stringify({ eventType: 'back_button_pressed' }) });
+  assert.equal(back, 1);
+  win.Telegram.WebView.receiveEvent('safe_area_changed', { top: 44 });
+  assert.equal(props.get('--safe-top'), '44px');
   bridge.haptic('success');
-  assert.ok(calls.some((c) => Array.isArray(c) && c[0] === 'notify' && c[1] === 'success'));
+  assert.ok(calls.some(([m]) => m.eventType === 'web_app_trigger_haptic_feedback' && m.eventData.notification_type === 'success'));
 });
 
 test('Safety rule blocks truncated, empty, and bidi/zero-width approvals', () => {
@@ -118,6 +75,14 @@ test('every mini app page view includes loading, error, and Try again wiring', (
   }
 });
 
+test('relay-opened mini app does not advertise the old Tailscale hosting path', () => {
+  const mini = fs.readFileSync(path.join(webDir, 'mini.mjs'), 'utf8');
+  const views = fs.readFileSync(path.join(webDir, 'mini-views.mjs'), 'utf8');
+  assert.match(mini, /api\.mode !== 'relay' && !this\.data\.tailscale/);
+  assert.match(views, /app\.api\.mode === 'relay' \? null : div\(/);
+  assert.doesNotMatch(mini, /Open this from your Telegram bot over Tailscale Serve/);
+});
+
 test('demo snapshot has safe/unsafe requests, plan canvas, connectors, and voice helper works', () => {
   const d = demoSnapshot();
   assert.equal(d.state.approvals.some((a) => a.truncated === false && !a.questions), true);
@@ -135,4 +100,16 @@ test('server.mjs: a request handed over by a proxy never counts as the app on th
   const src = fs.readFileSync(new URL('../server.mjs', import.meta.url), 'utf8');
   const auth = src.slice(src.indexOf('const authorize = (req) => {'), src.indexOf('return (check(req), true);'));
   assert.match(auth, /if \(isProxiedRequest\(req\)\) throw new Failure\(403/);
+});
+
+test('native Telegram receives web events without an SDK', () => {
+  const calls = [];
+  const win = { location: { hash: '#tgWebAppData=auth_date%3D1%26hash%3Dabc' },
+    TelegramWebviewProxy: { postEvent: (name, data) => calls.push([name, JSON.parse(data)]) } };
+  const bridge = createTelegramBridge(win);
+  bridge.init();
+  assert.equal(bridge.getInitData(), 'auth_date=1&hash=abc');
+  assert.ok(calls.some(([name]) => name === 'web_app_ready'));
+  bridge.setBack(true, () => {});
+  assert.ok(calls.some(([name, data]) => name === 'web_app_setup_back_button' && data.is_visible));
 });

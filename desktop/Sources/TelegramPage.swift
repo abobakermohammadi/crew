@@ -59,6 +59,37 @@ struct TelegramPage: View {
     return subStep
   }
 
+  private static let notice = "The app inside Telegram runs through Crew's relay. It passes on locked data and cannot read it. It can see your IP address and when you are online."
+  /// Phones that use the app inside Telegram: the six digits first, everything else quiet.
+  @ViewBuilder private func miniCard(_ mini: TelegramMiniApp) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      ForEach(mini.pending) { phone in
+        VStack(alignment: .leading, spacing: 8) {
+          Text("\(phone.label) wants to open Crew. Does it show the same number?").fixedSize(horizontal: false, vertical: true)
+          Text(phone.code.count == 6 ? "\(phone.code.prefix(3)) \(phone.code.suffix(3))" : "").font(.ui(size: 34, weight: .semibold)).monospacedDigit()
+          HStack { Button("Yes, the same") { change("pair_yes", id: phone.id) }; Button("No") { change("pair_no", id: phone.id) } }.disabled(busy)
+        }
+        Divider()
+      }
+      Toggle("The full app inside Telegram", isOn: Binding(get: { mini.enabled }, set: { change("mini", enabled: $0) })).disabled(busy)
+      if mini.enabled {
+        Text(mini.relayUrl.isEmpty ? "It is not there yet. The chat works without it." : mini.connected ? "Ready. Press Open in your chat with Alfred." : "Connecting…")
+      }
+      Text(mini.notice ?? Self.notice).font(.ui(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+      ForEach(mini.phones) { phone in
+        HStack { Text(phone.label); Spacer(); Button("Disconnect") { change("disconnect_phone", id: phone.id) }.disabled(busy) }
+      }
+      if mini.phones.count > 1 { Button("Disconnect all phones") { change("disconnect_all") }.disabled(busy) }
+      DisclosureGroup("Advanced") {
+        HStack {
+          TextField("https://", text: $relayDraft).accessibilityLabel("Address of your own relay")
+          Button("Save") { change("mini", enabled: mini.enabled, relayUrl: relayDraft) }.disabled(busy)
+        }
+      }.font(.ui(size: 12)).foregroundStyle(Theme.dim).onAppear { relayDraft = mini.relayUrl }
+    }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+      .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.cardLine))
+  }
+
   private var viewKey: String {
     if !local { return "not-local" }
     guard let data else { return error.isEmpty ? "loading" : "init-error" }
@@ -87,6 +118,9 @@ struct TelegramPage: View {
     }
   }
 
+  @State private var miniChoice = true
+  @State private var relayDraft = ""
+
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Telegram").font(.ui(size: 22, weight: .semibold)).accessibilityAddTraits(.isHeader)
@@ -95,6 +129,7 @@ struct TelegramPage: View {
         .id(viewKey)
         .transition(still ? .identity : .opacity.combined(with: .offset(y: 6)))
         .animation(still ? nil : .easeOut(duration: 0.18), value: viewKey)
+      if viewKey == "done", let mini = data?.miniApp { miniCard(mini) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .confirmationDialog("Disconnect Telegram?", isPresented: $disconnecting) {
@@ -308,8 +343,12 @@ struct TelegramPage: View {
         Text(data.person ?? "Someone").font(.ui(size: 22, weight: .semibold))
         Text("Wants to connect on Telegram. Is that you?")
           .font(.ui(size: 13)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+        if let mini = data.miniApp, !mini.relayUrl.isEmpty {
+          Toggle("The full app inside Telegram", isOn: $miniChoice)
+          Text(mini.notice ?? Self.notice).font(.ui(size: 12)).foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
+        }
         HStack(spacing: 10) {
-          Button("Yes") { change("yes") }
+          Button("Yes") { change("yes", enabled: miniChoice) }
             .buttonStyle(DarkPill(height: Look.s(36), wide: false))
             .accessibilityLabel("Yes, connect this Telegram account")
           Button("No") { change("no") }
@@ -437,14 +476,14 @@ struct TelegramPage: View {
     }
   }
 
-  @MainActor private func change(_ action: String, token: String? = nil, look: Bool? = nil) {
+  @MainActor private func change(_ action: String, token: String? = nil, look: Bool? = nil, enabled: Bool? = nil, relayUrl: String? = nil, id: String? = nil) {
     guard local, !busy, let client = d.client else { return }
     busy = true
     revision += 1
     let before = revision
     Task {
       do {
-        let result = try await client.telegram(action, token: token, look: look)
+        let result = try await client.telegram(action, token: token, look: look, enabled: enabled, relayUrl: relayUrl, id: id)
         if before == revision {
           data = result
           error = ""

@@ -164,17 +164,6 @@ const PAIRED_EXACT = new Set([
   'GET /v1/file',
   'GET /v1/jobs',
   'GET /v1/harnesses',
-  'GET /v1/accounts',
-  'GET /v1/logins',
-  'POST /v1/logins',
-  'GET /v1/plugins',
-  'GET /v1/plugins/found',
-  'POST /v1/plugins',
-  'GET /v1/chief/memory',
-  'POST /v1/chief/memory',
-  'GET /v1/chief/journal',
-  'POST /v1/chief/action',
-  'POST /v1/chief/media',
   'GET /v1/rooms',
   'POST /v1/rooms',
   'GET /v1/rooms/rules',
@@ -396,7 +385,7 @@ export async function checkTailscaleServe({ port, run = defaultRunTailscale } = 
 
 export const MINI_CSP = [
   "default-src 'self'",
-  "script-src 'self' https://telegram.org",
+  "script-src 'self'",
   "style-src 'self'",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
@@ -426,7 +415,7 @@ const MIME = {
   '.png': 'image/png',
 };
 
-const STATIC_ALLOW = /^(?:mini\.html|mini\.css|mini(?:-[a-z0-9]+)*\.mjs|ui\.mjs|asks\.mjs|markdown\.mjs|plugins\.mjs|demo\.mjs|stage\.mjs|fetched\.mjs|welcome\.mjs|hello\.json|Body\.png|EyeL\.png|EyeR\.png)$/;
+const STATIC_ALLOW = /^(?:mini\.html|mini\.css|mini(?:-[a-z0-9]+)*\.mjs|protocol\.mjs|ui\.mjs|asks\.mjs|markdown\.mjs|plugins\.mjs|demo\.mjs|stage\.mjs|fetched\.mjs|welcome\.mjs|hello\.json|Body\.png|EyeL\.png|EyeR\.png)$/;
 
 /** Resolve a /mini or /mini-static/<name> asset from webDir with a strict basename allowlist. */
 export function resolveMiniStatic(pathname, webDir) {

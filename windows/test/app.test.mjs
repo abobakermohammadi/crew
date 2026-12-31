@@ -190,7 +190,7 @@ test('installed page has no external dependencies and fits the size budget', () 
     fs
       .readdirSync(webRoot)
       // The Telegram mini app is served by the gateway, not by this window.
-      .filter((x) => !x.startsWith('.') && !x.startsWith('mini'))
+      .filter((x) => !x.startsWith('.') && !x.startsWith('mini') && x !== 'protocol.mjs' && x !== 'protocol.mjs')
       .sort(),
     [...assets].sort(),
   );

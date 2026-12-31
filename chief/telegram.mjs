@@ -28,9 +28,17 @@ export function createTelegram({ config, chief, lease, fetchImpl = fetch, now = 
   }
   // The token is part of the address, so errors from here are never logged with it.
   const call = async (method, body, signal) => {
-    const res = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal });
-    const data = await res.json();
-    if (!data.ok) throw Object.assign(new Error(`Telegram ${method} failed (${data.error_code || res.status}).`), { code: data.error_code });
+    let res, data;
+    try {
+      res = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal });
+      data = await res.json();
+    } catch {
+      throw new Error('Telegram did not answer.');
+    }
+    if (!data.ok) {
+      const code = Number.isInteger(data.error_code) ? data.error_code : res.status;
+      throw Object.assign(new Error('Telegram did not accept that request.'), { code });
+    }
     return data.result;
   };
 
@@ -70,16 +78,21 @@ export function createTelegram({ config, chief, lease, fetchImpl = fetch, now = 
     const form = new FormData();
     form.set('chat_id', owner);
     form.set(photo ? 'photo' : 'document', new Blob([fs.readFileSync(file)]), name);
-    const res = await fetchImpl(`https://api.telegram.org/bot${token}/${photo ? 'sendPhoto' : 'sendDocument'}`, { method: 'POST', body: form });
-    const data = await res.json();
-    if (!data.ok) throw new Error('Telegram did not take that file.');
+    try {
+      const res = await fetchImpl(`https://api.telegram.org/bot${token}/${photo ? 'sendPhoto' : 'sendDocument'}`, { method: 'POST', body: form });
+      const data = await res.json();
+      if (!data.ok) throw new Error();
+    } catch { throw new Error('Telegram did not take that file.'); }
   }
 
   async function fileOf(media) {
     if (media.file_size > MAX_FILE) throw new Error('That file is over 20 MB, Telegram will not give it to me.');
     const info = await call('getFile', { file_id: media.file_id });
-    const res = await fetchImpl(`https://api.telegram.org/file/bot${token}/${info.file_path}`);
-    const data = Buffer.from(await res.arrayBuffer());
+    let res, data;
+    try {
+      res = await fetchImpl(`https://api.telegram.org/file/bot${token}/${info.file_path}`);
+      data = Buffer.from(await res.arrayBuffer());
+    } catch { throw new Error('I could not get that file.'); }
     if (!res.ok || data.length > MAX_FILE) throw new Error('I could not get that file.');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chief-tg-'));
     const file = path.join(dir, `item${path.extname(info.file_path).replace(/[^.a-z0-9]/gi, '')}`);
@@ -126,7 +139,7 @@ export function createTelegram({ config, chief, lease, fetchImpl = fetch, now = 
     const updates = await call('getUpdates', { offset, timeout: 50, allowed_updates: ['message', 'callback_query'] }, controller.signal);
     for (const u of updates) {
       offset = u.update_id + 1;
-      await handle(u).catch((e) => send({ text: cut(e.message.split(token).join(''), 200) }).catch(() => {}));
+      await handle(u).catch(() => send({ text: 'That did not work. Please try again.' }).catch(() => {}));
     }
   }
 

@@ -28,7 +28,7 @@ export const ABOUT_SHORT = 'I look after your AI agents, on your own computer. M
  * `vault`: get, put, remove of the one token. `use(bot | null)` hands Alfred's chat {token, ownerChatId}.
  * `picture`: the file of Alfred's picture.
  */
-export function createTelegramSetup({ dir, vault, use, picture, fetchImpl = fetch, now = Date.now, pause = (ms) => new Promise((r) => setTimeout(r, ms).unref?.()) }) {
+export function createTelegramSetup({ dir, vault, use, picture, relay = null, fetchImpl = fetch, now = Date.now, pause = (ms) => new Promise((r) => setTimeout(r, ms).unref?.()) }) {
   const file = path.join(dir, 'telegram.json');
   let saved = null; // {username, name, ownerId, ownerName}: nothing secret
   try {
@@ -151,6 +151,13 @@ export function createTelegramSetup({ dir, vault, use, picture, fetchImpl = fetc
     return qr.modules.map((row) => row.map((cell) => cell ? '1' : '0').join(''));
   };
 
+  async function syncMenuButton() {
+    if (!relay || !saved?.ownerId || !token) return;
+    const url = relay.menuUrl?.();
+    const menu_button = url ? { type: 'web_app', text: 'Open', web_app: { url } } : { type: 'default' };
+    await call('setChatMenuButton', { chat_id: saved.ownerId, menu_button }).catch(() => {});
+  }
+
   const view = () => {
     const step = saved?.ownerId ? 'done' : person ? 'confirm' : token ? 'start' : 'token';
     const link = step === 'start' && code && now() < codeUntil ? `https://t.me/${bot.username}?start=${code}` : null;
@@ -162,6 +169,7 @@ export function createTelegramSetup({ dir, vault, use, picture, fetchImpl = fetc
       ...(step === 'done' ? { person: saved.ownerName } : {}),
       ...(look ? { look: look.state } : {}),
       ...(trouble ? { trouble } : {}),
+      ...(relay ? { miniApp: relay.status() } : {}),
     };
   };
 
@@ -196,20 +204,64 @@ export function createTelegramSetup({ dir, vault, use, picture, fetchImpl = fetc
       if (!person) throw new Failure(409, 'Nobody is waiting.');
       newCode();
     },
-    async yes() {
+    async yes(b) {
       if (!person) throw new Failure(409, 'Open your bot and press Start first.');
       saved = { username: bot.username, botId: bot.id, ownerId: person.id, ownerName: person.name, ...(look?.state !== 'working' ? { look } : {}) };
       person = null;
       write();
       await use({ token, ownerChatId: saved.ownerId });
+      if (relay) {
+        // An omitted choice is off; the setup page presents this choice before linking.
+        try {
+          await relay.setConfig({ enabled: b.enabled === true });
+          await relay.start();
+          await syncMenuButton();
+        } catch {
+          relay.stop();
+        }
+      }
       call('sendMessage', { chat_id: saved.ownerId, text: `Hi ${saved.ownerName}, I am Alfred. This is the same chat as in Crew on your computer. Ask me what is going on, or try /working.` }).catch(() => {});
     },
     async look() {
       if (!token) throw new Failure(409, 'Paste the code first.');
       if (look?.state !== 'working') dress({ all: true }).catch(() => {});
     },
+    async mini(b) {
+      if (!relay) throw new Failure(404, 'The mini app is not available here.');
+      try {
+        await relay.setConfig({
+          ...(typeof b.enabled === 'boolean' ? { enabled: b.enabled } : {}),
+          ...(typeof b.relayUrl === 'string' ? { relayUrl: b.relayUrl } : {}),
+        });
+      } catch (e) {
+        throw new Failure(400, e.message || 'Could not update the mini app.');
+      }
+      await syncMenuButton();
+    },
+    async pair_yes(b) {
+      if (!relay) throw new Failure(404, 'The mini app is not available here.');
+      try { await relay.confirm(String(b.id || '')); }
+      catch (e) { throw new Failure(409, e.message || 'Could not connect that phone.'); }
+    },
+    async pair_no(b) {
+      if (!relay) throw new Failure(404, 'The mini app is not available here.');
+      try { await relay.deny(String(b.id || '')); }
+      catch (e) { throw new Failure(409, e.message || 'Could not decline that phone.'); }
+    },
+    async disconnect_phone(b) {
+      if (!relay) throw new Failure(404, 'The mini app is not available here.');
+      await relay.disconnectPhone(String(b.id || ''));
+    },
+    async disconnect_all() {
+      if (!relay) throw new Failure(404, 'The mini app is not available here.');
+      await relay.disconnectAll();
+    },
     async disconnect() {
       stopListening();
+      if (relay) {
+        await call('setChatMenuButton', { chat_id: saved?.ownerId, menu_button: { type: 'default' } }).catch(() => {});
+        await relay.forget().catch(() => {});
+      }
       await use(null);
       await vault.remove().catch(() => {});
       fs.rmSync(file, { force: true });
@@ -241,6 +293,10 @@ export function createTelegramSetup({ dir, vault, use, picture, fetchImpl = fetc
         return false;
       }
       await use({ token, ownerChatId: saved.ownerId });
+      if (relay) {
+        await relay.start().catch(() => {});
+        await syncMenuButton();
+      }
       return true;
     },
     linked: () => !!saved?.ownerId,

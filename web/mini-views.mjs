@@ -164,12 +164,32 @@ export function dialRing({ fraction = 0, big, sub, quiet = false, small = false,
   );
 }
 
-/** Shared Safety-checked Request / Question card (never allows truncated, bidi, or unscrolled text, or while offline). */
+/** Pairing screen shown while the relay lock waits for owner confirmation on the computer. */
+export function pairingView({ code = '', state = 'connecting', error = '', onRetry } = {}) {
+  const spaced = /^\d{6}$/.test(code) ? `${code.slice(0, 3)} ${code.slice(3)}` : '';
+  return div(
+    'mini-state-box',
+    alfredFace(false),
+    el('h2', 'mini-headline', state === 'waiting' ? 'Confirm this phone' : state === 'revoked' ? 'Phone disconnected' : 'Connecting to your computer'),
+    state === 'waiting' && spaced ? div('mini-card', el('div', 'mini-dial-num', spaced)) : null,
+    state === 'waiting'
+      ? el('p', 'mini-small', 'Check these 6 digits match Crew on your computer (Settings > Telegram), then press Yes there.')
+      : error
+        ? el('div', 'mini-error-text', error)
+        : el('span', 'mini-small', 'Locking the connection between your phone and your computer…'),
+    el('p', 'mini-small', 'The app inside Telegram is locked between your phone and your computer. Your computer has to be on.'),
+    (error || state === 'revoked' || state === 'denied' || state === 'offline')
+      ? btn('mini-pill primary', 'Try again', () => onRetry?.())
+      : null,
+  );
+}
+
+/** Shared Safety-checked Request / Question card (never allows truncated, bidi, risky, or unscrolled text, or while offline). */
 export function requestCard(a, { app, onSheet = false, onOpenChat }) {
   const rs = app.reqState(a.id);
   const questions = a.questions || [];
   const detailText = String(a.detail || '');
-  const safe = mayAllow(a);
+  const safe = !a.risky && mayAllow(a);
   const needsScroll = !questions.length && detailText.length > 0 && (detailText.length > 260 || detailText.split('\n').length > 6);
   const seenAll = !needsScroll || rs.seenAll;
   const offline = Boolean(app.offline);
@@ -272,7 +292,7 @@ export function requestCard(a, { app, onSheet = false, onOpenChat }) {
     a.note ? el('span', 'mini-small', a.note) : null,
     pre,
     !questions.length && !safe
-      ? el('div', 'mini-error-text', 'Answer this one on your computer.')
+      ? el('div', 'mini-error-text', a.risky ? 'Allow this on your computer.' : 'Answer this one on your computer.')
       : null,
     !questions.length && safe && needsScroll && !seenAll
       ? el('span', 'mini-small', 'Scroll to the end to turn on Allow.')
@@ -1365,7 +1385,7 @@ export function settingsView(app) {
         row(el('div', 'mini-grow', el('div', '', 'Ask me here')), sw),
         el('span', 'mini-small', away ? 'On: Claude asks here instead of on your computer.' : 'Off: Claude asks on your computer.'),
       ),
-      div(
+      app.api.mode === 'relay' ? null : div(
         'mini-card',
         el('div', 'mini-headline', 'Telegram mini app'),
         ts?.ok

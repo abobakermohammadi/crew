@@ -1,6 +1,22 @@
 // Data & API layer for Crew Telegram Mini App.
 // Never puts tokens or initData in URLs. Keeps one requestId per outgoing message across retries.
 import { demo } from './demo.mjs';
+import {
+  VERSION,
+  createSession,
+  exchangePublic,
+  exportDeviceKey,
+  isEncryptedFrame,
+  isWelcomeMessage,
+  newDeviceKey,
+  newExchangeKey,
+  parsePlaceFragment,
+  publicFingerprint,
+  randomNonce,
+  relayWsUrl,
+  signDeviceProof,
+  verifyHandshake,
+} from './protocol.mjs';
 
 export function makeRequestId() {
   if (globalThis.crypto?.randomUUID) return `tg-${globalThis.crypto.randomUUID()}`;
@@ -57,6 +73,18 @@ export function demoSnapshot() {
       note: 'Output exceeded the gateway limit.',
       truncated: true,
       at: now - 120000,
+    },
+    {
+      id: 'req-4',
+      agentId: '3',
+      project: 'Atlas',
+      title: 'Let Claude run this command?',
+      detail: 'git push origin main',
+      note: 'Decided on your computer: pushing is risky.',
+      truncated: false,
+      risky: true,
+      riskyReason: 'Potentially destructive or network command',
+      at: now - 150000,
     },
   ];
   // Add a helper under agent 0 for indented display
@@ -207,14 +235,367 @@ export function demoSnapshot() {
   return base;
 }
 
-export function createMiniApi({ isDemo = false, tg } = {}) {
+const DEVICE_STORE_KEY = 'crew-tg-device-v1';
+
+function defaultDeviceStore() {
+  return {
+    get() {
+      try { return JSON.parse(globalThis.localStorage?.getItem(DEVICE_STORE_KEY) || 'null'); }
+      catch { return null; }
+    },
+    set(value) {
+      try { globalThis.localStorage?.setItem(DEVICE_STORE_KEY, JSON.stringify(value)); }
+      catch {}
+    },
+  };
+}
+
+async function loadDeviceKey(store) {
+  const saved = store.get();
+  if (saved?.privateJwk && saved?.publicHex) {
+    try {
+      const privateKey = await globalThis.crypto.subtle.importKey(
+        'jwk',
+        saved.privateJwk,
+        { name: 'ECDSA', namedCurve: 'P-256' },
+        true,
+        ['sign'],
+      );
+      return { privateKey, publicHex: saved.publicHex, pairedPlaces: saved.pairedPlaces || {} };
+    } catch {}
+  }
+  const pair = await newDeviceKey();
+  const publicHex = await exportDeviceKey(pair.publicKey);
+  const privateJwk = await globalThis.crypto.subtle.exportKey('jwk', pair.privateKey);
+  const data = { privateJwk, publicHex, pairedPlaces: {} };
+  store.set(data);
+  return { privateKey: pair.privateKey, publicHex, pairedPlaces: {} };
+}
+
+function savePairedPlace(store, place, paired) {
+  const saved = store.get() || {};
+  const pairedPlaces = { ...(saved.pairedPlaces || {}) };
+  if (paired) pairedPlaces[place] = true;
+  else delete pairedPlaces[place];
+  store.set({ ...saved, pairedPlaces });
+}
+
+/**
+ * End-to-end encrypted WebSocket transport through Crew's relay (docs/TELEGRAM.md).
+ * Verifies the computer's Ed25519 identity fingerprint (from URL fragment #p=...&k=...)
+ * and signature before exchanging initData inside AES-GCM.
+ */
+export function createRelayTransport({
+  relayUrl,
+  place,
+  fingerprint,
+  getInitData,
+  deviceStore = defaultDeviceStore(),
+  label = 'Telegram phone',
+  wsImpl = globalThis.WebSocket,
+  onState = () => {},
+  allowLoopback = false,
+  pingMs = 25_000,
+}) {
+  let socket = null;
+  let session = null;
+  let device = null;
+  let pairingState = 'connecting'; // connecting | waiting | paired | denied | revoked | offline
+  let pairingCode = '';
+  let lastErrorText = '';
+  let reqSeq = 0;
+  let pingTimer = null;
+  let closed = false;
+  let readyPromise = null;
+  let resolveReady = null;
+  let rejectReady = null;
+  const inflight = new Map();
+
+  const emit = (nextState, extra = {}) => {
+    pairingState = nextState;
+    if (extra.code !== undefined) pairingCode = extra.code;
+    if (extra.error !== undefined) lastErrorText = extra.error;
+    onState({ state: pairingState, code: pairingCode, error: lastErrorText });
+  };
+
+  const failInflight = (message) => {
+    for (const [, p] of inflight) {
+      clearTimeout(p.timer);
+      p.reject(new Error(message));
+    }
+    inflight.clear();
+  };
+
+  const sendRaw = (obj) => {
+    if (!socket || socket.readyState !== 1) return false;
+    socket.send(JSON.stringify(obj));
+    return true;
+  };
+
+  const sendSealed = async (payload) => {
+    if (!session) throw new Error('Not connected to your computer.');
+    const frame = await session.seal(payload);
+    if (!sendRaw(frame)) throw new Error('Not connected to your computer.');
+  };
+
+  const closeSocket = () => {
+    clearInterval(pingTimer);
+    pingTimer = null;
+    if (socket) {
+      try { socket.close(); } catch {}
+      socket = null;
+    }
+    session = null;
+  };
+
+  async function startPairFlow({ forcePair = false } = {}) {
+    const initData = getInitData?.() || '';
+    if (!initData) {
+      const err = new Error('Open this from your Telegram bot to sign in.');
+      emit('denied', { error: err.message });
+      rejectReady?.(err);
+      return;
+    }
+    const pairedBefore = !forcePair && Boolean(device.pairedPlaces?.[place]);
+    if (pairedBefore) {
+      const deviceSig = await signDeviceProof(device.privateKey, 'resume', session.commitment);
+      await sendSealed({ type: 'resume', initData, deviceKey: device.publicHex, deviceSig });
+    } else {
+      const deviceSig = await signDeviceProof(device.privateKey, 'pair', session.commitment);
+      emit('waiting', { code: session.code, error: '' });
+      await sendSealed({
+        type: 'pair',
+        initData,
+        commitment: session.commitment,
+        deviceKey: device.publicHex,
+        deviceSig,
+        label,
+      });
+    }
+  }
+
+  async function connect() {
+    if (closed) throw new Error('Closed.');
+    device = await loadDeviceKey(deviceStore);
+    const exchange = await newExchangeKey();
+    const phoneKey = await exchangePublic(exchange.publicKey);
+    const phoneNonce = randomNonce();
+    const wsUrl = relayWsUrl(relayUrl, place, 'phone', { allowLoopback });
+
+    readyPromise = new Promise((resolve, reject) => {
+      resolveReady = resolve;
+      rejectReady = reject;
+    });
+
+    const ws = new wsImpl(wsUrl);
+    socket = ws;
+    emit('connecting', { error: '' });
+
+    ws.addEventListener('open', () => {
+      sendRaw({ v: VERSION, type: 'hello', phoneKey, phoneNonce });
+    });
+
+    ws.addEventListener('message', async (ev) => {
+      const raw = typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data);
+      if (raw === 'pong') return;
+      let msg;
+      try { msg = JSON.parse(raw); } catch { return; }
+      if (!msg || typeof msg !== 'object' || msg.v !== VERSION) return;
+
+      if (msg.type === 'error') {
+        const text = String(msg.error || 'Your computer is offline.');
+        emit('offline', { error: text });
+        failInflight(text);
+        rejectReady?.(new Error(text));
+        return;
+      }
+
+      if (isWelcomeMessage(msg) && !session) {
+        try {
+          const derived = await publicFingerprint(msg.computerIdentity);
+          if (derived !== fingerprint || derived !== place) {
+            throw new Error('Computer key does not match this bot.');
+          }
+          const ok = await verifyHandshake(
+            {
+              identity: msg.computerIdentity,
+              computerKey: msg.computerKey,
+              computerNonce: msg.computerNonce,
+              phoneKey,
+              phoneNonce,
+            },
+            msg.signature,
+          );
+          if (!ok) throw new Error('Computer signature check failed.');
+          session = await createSession({
+            role: 'phone',
+            privateKey: exchange.privateKey,
+            computerIdentity: msg.computerIdentity,
+            computerKey: msg.computerKey,
+            phoneKey,
+            computerNonce: msg.computerNonce,
+            phoneNonce,
+          });
+          clearInterval(pingTimer);
+          pingTimer = setInterval(() => {
+            if (socket?.readyState === 1) socket.send('ping');
+          }, pingMs);
+          pingTimer.unref?.();
+          await startPairFlow();
+        } catch (err) {
+          closeSocket();
+          emit('denied', { error: err.message || 'Could not verify your computer.' });
+          rejectReady?.(err);
+        }
+        return;
+      }
+
+      if (isEncryptedFrame(msg) && session) {
+        let inner;
+        try {
+          inner = await session.open(msg);
+        } catch {
+          closeSocket();
+          emit('offline', { error: 'Encrypted session broke. Open the mini app again.' });
+          failInflight('Encrypted session broke.');
+          rejectReady?.(new Error('Encrypted session broke.'));
+          return;
+        }
+        if (inner.type === 'pair_state') {
+          if (inner.state === 'waiting') {
+            emit('waiting', { code: session.code, error: '' });
+          } else if (inner.state === 'needs_pair') {
+            savePairedPlace(deviceStore, place, false);
+            device.pairedPlaces = { ...(device.pairedPlaces || {}) };
+            delete device.pairedPlaces[place];
+            await startPairFlow({ forcePair: true });
+          } else if (inner.state === 'paired') {
+            savePairedPlace(deviceStore, place, true);
+            device.pairedPlaces = { ...(device.pairedPlaces || {}), [place]: true };
+            emit('paired', { code: '', error: '' });
+            resolveReady?.({ ok: true, phoneId: inner.phoneId });
+          } else if (inner.state === 'revoked') {
+            savePairedPlace(deviceStore, place, false);
+            device.pairedPlaces = { ...(device.pairedPlaces || {}) };
+            delete device.pairedPlaces[place];
+            const text = 'This phone was disconnected on your computer.';
+            emit('revoked', { code: '', error: text });
+            failInflight(text);
+            rejectReady?.(new Error(text));
+          } else {
+            const text = String(inner.error || 'Could not connect.');
+            emit('denied', { code: '', error: text });
+            rejectReady?.(new Error(text));
+          }
+          return;
+        }
+        if (inner.type === 'res' && inner.id) {
+          const pending = inflight.get(inner.id);
+          if (!pending) return;
+          inflight.delete(inner.id);
+          clearTimeout(pending.timer);
+          if (inner.status >= 200 && inner.status < 300) {
+            pending.resolve(inner.body);
+          } else {
+            const err = new Error(inner.body?.error || `Refused (${inner.status}).`);
+            err.status = inner.status;
+            pending.reject(err);
+          }
+        }
+      }
+    });
+
+    ws.addEventListener('close', () => {
+      if (socket === ws) {
+        closeSocket();
+        if (pairingState === 'paired') emit('offline', { error: 'Disconnected from your computer.' });
+        failInflight('Disconnected from your computer.');
+      }
+    });
+    ws.addEventListener('error', () => {
+      if (socket === ws) {
+        rejectReady?.(new Error('Could not reach Crew relay.'));
+      }
+    });
+
+    return readyPromise;
+  }
+
+  return {
+    get state() { return pairingState; },
+    get code() { return pairingCode; },
+    get error() { return lastErrorText; },
+    connect,
+    reconnect: connect,
+    close() {
+      closed = true;
+      closeSocket();
+      failInflight('Closed.');
+    },
+    async request(method, path, body) {
+      if (pairingState !== 'paired' || !session || !socket || socket.readyState !== 1) {
+        throw new Error(lastErrorText || 'Not connected to your computer.');
+      }
+      const id = `r-${++reqSeq}`;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          inflight.delete(id);
+          reject(new Error('Your computer did not answer in time.'));
+        }, 25_000);
+        timer.unref?.();
+        inflight.set(id, { resolve, reject, timer });
+        sendSealed({ type: 'req', id, method, path, ...(body !== undefined ? { body } : {}) }).catch((err) => {
+          clearTimeout(timer);
+          inflight.delete(id);
+          reject(err);
+        });
+      });
+    },
+  };
+}
+
+export function createMiniApi({ isDemo = false, tg, locationObj = globalThis.location, deviceStore, wsImpl, allowLoopback = false } = {}) {
+  const fragment = isDemo ? null : parsePlaceFragment(locationObj?.hash);
+  const mode = fragment ? 'relay' : 'direct';
   let sessionToken = '';
   let sample = isDemo ? demoSnapshot() : null;
   let lastError = null;
+  let relayTransport = null;
+  let pairing = { state: 'idle', code: '', error: '' };
+  const pairingListeners = new Set();
+
+  const notifyPairing = (next) => {
+    pairing = next;
+    for (const cb of pairingListeners) cb(next);
+  };
+
+  if (mode === 'relay') {
+    relayTransport = createRelayTransport({
+      relayUrl: locationObj.origin,
+      place: fragment.place,
+      fingerprint: fragment.fingerprint,
+      getInitData: () => tg?.getInitData?.() || '',
+      deviceStore: deviceStore || defaultDeviceStore(),
+      wsImpl,
+      allowLoopback,
+      onState: notifyPairing,
+    });
+  }
 
   async function request(method, route, { body, headers = {}, raw = false } = {}) {
     if (isDemo) throw new Error('Demo mode');
     const url = `/v1/${route.replace(/^\/+/, '')}`;
+    if (mode === 'relay') {
+      if (raw) throw new Error('Audio upload is not available over the relay yet.');
+      try {
+        const data = await relayTransport.request(method, url, body);
+        lastError = null;
+        return data;
+      } catch (err) {
+        lastError = err;
+        throw err;
+      }
+    }
     const res = await fetch(url, {
       method,
       credentials: 'same-origin',
@@ -242,6 +623,14 @@ export function createMiniApi({ isDemo = false, tg } = {}) {
 
   return {
     isDemo,
+    mode,
+    get pairing() {
+      return pairing;
+    },
+    onPairing(cb) {
+      pairingListeners.add(cb);
+      return () => pairingListeners.delete(cb);
+    },
     get lastError() {
       return lastError;
     },
@@ -250,6 +639,9 @@ export function createMiniApi({ isDemo = false, tg } = {}) {
     },
     async signIn() {
       if (isDemo) return { ok: true, demo: true };
+      if (mode === 'relay') {
+        return relayTransport.connect();
+      }
       const initData = tg?.getInitData?.() || '';
       if (initData) {
         const res = await fetch('/v1/telegram/session', {
@@ -273,6 +665,10 @@ export function createMiniApi({ isDemo = false, tg } = {}) {
     },
     async signOut() {
       if (isDemo) return;
+      if (mode === 'relay') {
+        relayTransport.close();
+        return;
+      }
       sessionToken = '';
       await fetch('/v1/telegram/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
     },
@@ -281,6 +677,7 @@ export function createMiniApi({ isDemo = false, tg } = {}) {
     postAudio: (route, blob) => request('POST', route, { body: blob, raw: true, headers: { 'Content-Type': blob.type || 'audio/webm' } }),
     async tailscale() {
       if (isDemo) return sample.tailscale;
+      if (mode === 'relay') return { ok: false, error: 'Connected through Crew relay.' };
       return request('GET', 'telegram/tailscale');
     },
   };
