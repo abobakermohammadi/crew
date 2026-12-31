@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { childEnv, createOrcaCli, defaultResolver, exec } from './cli.mjs';
 import { publicModes } from './modes.mjs';
 import { modelNames } from '../names.mjs';
+import { slowRun } from '../slow.mjs';
 
 export const HARNESSES = [
   { id: 'claude', name: 'Claude Code', bin: 'claude' },
@@ -83,6 +84,8 @@ const KEPT = 7 * 24 * 3600_000;
 export function createHarnesses({ env = process.env, home, resolveCli = defaultResolver({ env, home }), orca = createOrcaCli({ env, resolveCli }), ttl = 10 * 60_000, file } = {}) {
   let cache = null;
   let at = 0;
+  let running = false; // a look is going on now
+  let latest = null; // the last complete answer, good or not
 
   async function load() {
     const viaOrca = await orca.running();
@@ -116,8 +119,14 @@ export function createHarnesses({ env = process.env, home, resolveCli = defaultR
   }
   function look() {
     at = Date.now();
-    const mine = (cache = load().then((list) => {
-      if (cache === mine) known = good(list) ? list : null;
+    running = true;
+    const mine = (cache = slowRun(() => load(), { limit: 20_000 }).then((list) => {
+      if (list === null) throw new Error('harness list took too long');
+      if (cache === mine) {
+        known = good(list) ? list : null;
+        latest = list;
+        running = false;
+      }
       if (file && good(list)) {
         try {
           fs.writeFileSync(`${file}.new`, JSON.stringify({ at: Date.now(), list }), { mode: 0o600 });
@@ -126,13 +135,19 @@ export function createHarnesses({ env = process.env, home, resolveCli = defaultR
       }
       return list;
     }).catch((e) => {
-      if (cache === mine) cache = known = null;
+      if (cache === mine) cache = known = null, running = false;
       throw e;
     }));
     return mine;
   }
 
   return {
+    /** What is known now, and never waits: the last list, or none (`looking`) while the first look runs. */
+    peek() {
+      known ??= cache || !file ? null : read();
+      if (!cache || Date.now() - at > ttl) look().catch(() => {});
+      return { list: known || latest || [], looking: running };
+    },
     all() {
       if (cache && Date.now() - at <= ttl) return known ? Promise.resolve(known) : cache;
       known ??= cache || !file ? null : read();

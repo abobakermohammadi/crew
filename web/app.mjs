@@ -129,6 +129,8 @@ const project = () => d.projects.find((p) => p.id === prefs.project) || d.projec
 const room = () => d.rooms.find((r) => r.id === id);
 const active = () => d.rooms.filter((r) => !['failed', 'done'].includes(r.state));
 const working = () => agents().filter((a) => a.state === 'working');
+// The picture is still being looked at (the server says so until its first look is done): say so, never "nothing".
+const looking = () => !!d.state?.looking;
 const title = (a) => {
   const s = a.title || a.tool || 'Chat';
   const file = s.match(/read (?:[\w./-]*\/)?([\w-]+)\.md/i);
@@ -1439,8 +1441,13 @@ async function refreshStats(signal) {
 async function loadModels(signal) {
   if (demo) return;
   const place = prefs.place || 'mac';
-  const { harnesses } = await get('harnesses', { place }, signal);
-  if (!signal?.aborted && place === (prefs.place || 'mac')) d.harnesses = harnesses.filter((h) => h.id !== 'api');
+  const { harnesses, looking: stillLooking } = await get('harnesses', { place }, signal);
+  if (!signal?.aborted && place === (prefs.place || 'mac')) {
+    d.harnesses = harnesses.filter((h) => h.id !== 'api');
+    d.harnessesLooking = !!stillLooking;
+    // Still looking: the list comes in a moment; asked again instead of showing nothing.
+    if (stillLooking) setTimeout(() => loadModels(), 2000);
+  }
 }
 function modelOf(h) {
   return h?.models.find((m) => m.id === prefs.model) || h?.models[0];
@@ -1457,6 +1464,7 @@ async function chooseModel(h, a) {
       ? (await get('harnesses', { place: a.machine === d.machines[0]?.name ? 'mac' : 'windows' })).harnesses
       : d.harnesses;
   const dialog = modal('Model');
+  if (!list.length && d.harnessesLooking) dialog.append(small('Still looking…'));
   for (const item of list) {
     if (a && a.id !== 'chief' && a.kind !== item.id) continue;
     dialog.append(el('h2', '', item.name));
@@ -1944,8 +1952,9 @@ function work() {
     waiting.map(chatRow),
     el('h2', '', 'Working', small('  ' + working().length)),
     working().map(chatRow),
-    !working().length && small('Nothing running.'),
+    !working().length && small(looking() ? 'Still looking…' : 'Nothing running.'),
     el('h2', '', 'Today'),
+    !recent.length && looking() ? small('Still looking…') : null,
     recent.map((a) =>
       button(
         [

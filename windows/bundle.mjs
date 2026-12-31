@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const SHARED = ['chat.mjs', 'context.mjs', 'errors.mjs', 'files.mjs', 'images.mjs', 'credits.mjs', 'work.mjs', 'names.mjs', 'opencode.mjs', 'screen-wire.mjs', 'struggles.mjs', 'teams.mjs', 'text.mjs', 'transcripts.mjs', 'usage.mjs', 'workers.mjs'];
+export const SHARED = ['chat.mjs', 'context.mjs', 'errors.mjs', 'files.mjs', 'images.mjs', 'credits.mjs', 'work.mjs', 'names.mjs', 'opencode.mjs', 'screen-wire.mjs', 'slow.mjs', 'struggles.mjs', 'teams.mjs', 'text.mjs', 'transcripts.mjs', 'usage.mjs', 'win-shell.mjs', 'workers.mjs'];
 // The part of gateway/projects a machine needs (the jobs and the screen's routes stay on the Mac).
 export const PROJECTS = ['accounts.mjs', 'cli.mjs', 'clone.mjs', 'discover.mjs', 'git.mjs', 'harnesses.mjs', 'launch.mjs', 'machine.mjs', 'modes.mjs', 'running.mjs', 'runs.mjs', 'scan.mjs', 'store.mjs', 'worktrees.mjs'];
 // teams.mjs asks for './processes.mjs'; on Windows that is our own CIM-based one.

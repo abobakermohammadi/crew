@@ -1,13 +1,13 @@
 // How this PC is doing, and closing what eats it (docs/MACHINE.md "Health", never-close rules of docs/HEALTH.md).
 // Built-in PowerShell/CIM only, no admin, nothing installed. Command lines are read to name a script and to
 // spot Crew itself; neither they nor any path ever leave this PC.
-import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { powershellPath } from './processes.mjs';
+import { sharedShell } from './lib/win-shell.mjs';
 
 const W = path.win32;
 const APPS = 8;
@@ -39,10 +39,8 @@ function closeScript(targets, force) {
   return `${UTF8}$left=$false; $no=$false; foreach($x in @(${pairs})){ try{ $g=Get-Process -Id $x.i -ErrorAction SilentlyContinue; if($g){ $null=$g.Handle; $p=Get-CimInstance Win32_Process -Filter ('ProcessId='+$x.i); if($p -and $p.CreationDate -and [string]$p.CreationDate.ToFileTimeUtc() -eq $x.b){ ${act} } } }catch{$no=$true} }; if($no){'denied'}elseif($left){'alive'}else{'gone'}`;
 }
 
-const powershell = (env) => (script) => new Promise((resolve) => {
-  execFile(powershellPath(env), ['-NoProfile', '-NonInteractive', '-Command', script],
-    { timeout: 8000, maxBuffer: 16 << 20, windowsHide: true }, (e, out) => resolve(e ? '' : String(out)));
-});
+// The one PowerShell that stays open (lib/win-shell.mjs). '' when it fails or runs past 8 s.
+const powershell = (env) => (script) => sharedShell(powershellPath(env)).run(script, { timeout: 8000 });
 
 /** A CPU temperature from LibreHardwareMonitor's own web server, if the owner runs it. Only this PC is asked. */
 export function readLhm(port = 8085) {

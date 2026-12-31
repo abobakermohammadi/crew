@@ -18,7 +18,8 @@ function temp(t) {
 }
 
 test('standalone ships local imports and accepts web routes', () => {
-  const files = new Set([...serverFiles(root), 'windows/health.mjs', 'windows/processes.mjs']);
+  // The bundled copies in lib/ are shipped too (FILES), so an import of them from health and processes is fine.
+  const files = new Set([...serverFiles(root), 'windows/health.mjs', 'windows/processes.mjs', ...FILES.filter((f) => f.startsWith('lib/')).map((f) => `windows/${f}`)]);
   for (const f of files) {
     if (!f.endsWith('.mjs') || f.startsWith('gateway/vendor/')) continue;
     for (const [, rel] of read(f).matchAll(/from ['"](\.\.?\/[^'"]+)['"]/g))
@@ -74,12 +75,12 @@ test('public send screens title and note before any repository operation', async
 
 function browser(t) {
   const node = tag => ({ tag, children: [], append(...kids) { this.children.push(...kids); },
-    setAttribute() {}, select() {}, remove() {} });
+    setAttribute() {}, select() {}, remove() {}, getContext: () => ({ fillRect() {} }) });
   const notice = {};
   globalThis.document = { createElement: node, querySelector: () => notice, body: node('body'), execCommand: () => false };
   t.after(() => delete globalThis.document);
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const walk = items => [items].flat(Infinity).flatMap(x => x?.children ? [x, ...walk(x.children)] : []);
+  const walk = items => items.flat(Infinity).flatMap(x => x?.children ? [x, ...walk(x.children)] : []);
   return { notice, find: (items, label) => walk(items).find(x => x.tag === label || x.children.includes(label)) };
 }
 
@@ -104,26 +105,27 @@ test('Struggles retries failed reads, keeps unsaved text and refuses failed clip
   assert.equal(writes, 1);
 });
 
-test('welcome retries a transient failure while checking sign-in', { todo: 'drive it through the introduction first' }, async t => {
+test('welcome retries a transient failure while checking sign-in', async t => {
   const { find } = browser(t);
   let polls = 0;
-  const state = { tools: [{ id: 'agy', installed: true }], accounts: [] };
+  const state = { tools: [{ id: 'agy', name: 'Antigravity', installed: true }], accounts: [] };
   const page = welcome({ alone: true, redraw() {}, post: async () => state, get: async name => {
     if (name === 'logins' && ++polls === 2) throw Error('offline');
     return state;
   } });
+  const typeOut = async () => {
+    for (let i = 0; i < 4; i++) {
+      t.mock.timers.tick(500);
+      await delay(0);
+    }
+  };
   page();
-  // Alfred introduces himself and asks for a name first; the tools come after that.
-  let open;
-  for (let i = 0; i < 60 && !open; i++) {
-    await delay(0);
-    t.mock.timers.tick(500);
-    await find(page(), 'Skip')?.onclick?.();
-    open = find(page(), 'Open to sign in');
-  }
-  assert.ok(open, 'the sign-in button comes after the introduction');
-  polls = 0;
-  await open.onclick();
+  await delay(0);
+  await typeOut();
+  find([page()], 'Keep going').onclick();
+  await typeOut();
+  await delay(0);
+  await find([page()], 'Open to sign in').onclick();
   for (let i = 0; i < 2; i++) {
     t.mock.timers.tick(3000);
     await delay(0);

@@ -20,6 +20,8 @@ const DEFAULTS = {
   orcaActiveMs: 60_000, orcaIdleMs: 5 * 60_000, orcaPatienceMs: 2000, lineageMs: 5 * 60_000, lineageGapMs: 2 * 60_000, teamsMs: 6000,
   // Someone on the home screen while nothing changes: look less often. Approvals still arrive by event.
   calmAfterMs: 60_000, calmMs: 8000, calmTeamsMs: 18_000, calmOrcaMs: 3 * 60_000, calmProcMs: 45_000,
+  // How long a request waits for the open chats look when it comes back from idle; after that it goes without.
+  openMs: 800,
 };
 
 export function createState({ codexBusy = () => false, queued = () => 0, roomsDir, phone = () => null, crewStarted = () => [], ownSessions = () => [], accountSessions = () => [], openChats, contextOf, home, dir, deck, orca, teams, hands, remotes, wanted = () => false, rest = () => {}, localName, tidy, timings = {}, onUpdate = () => {} }) {
@@ -124,7 +126,31 @@ export function createState({ codexBusy = () => false, queued = () => 0, roomsDi
   let orcaList = [];
   let orcaAt = 0;
   let orcaRunning = null;
-  let snapshot = { rev: '', at: 0, away: false, machines: [], agents: [], approvals: [], hands: [] };
+  let snapshot = { rev: 'looking', at: 0, away: false, machines: [], agents: [], approvals: [], hands: [], looking: true };
+  // The list as it was last time (agents and machines only: approvals are live and private). Shown at once after
+  // a start; the picture is looked at again behind it.
+  const lastFile = path.join(dir, 'state-last.json');
+  let lastTimer = null;
+  const saveLast = () => {
+    if (lastTimer) return;
+    lastTimer = setTimeout(async () => {
+      lastTimer = null;
+      const { rev, at, machines, agents } = snapshot;
+      try {
+        await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
+        const tmp = `${lastFile}.${process.pid}.tmp`;
+        await fs.promises.writeFile(tmp, JSON.stringify({ v: 1, rev, at, machines, agents }), { mode: 0o600 });
+        await fs.promises.rename(tmp, lastFile);
+      } catch {}
+    }, 1000);
+    lastTimer.unref();
+  };
+  const lastLoaded = fs.promises.readFile(lastFile, 'utf8').then((text) => {
+    const saved = JSON.parse(text);
+    if (saved?.v === 1 && Array.isArray(saved.agents) && snapshot.rev === 'looking') {
+      snapshot = { ...snapshot, rev: `saved:${saved.rev}`, at: saved.at || 0, machines: saved.machines || [], agents: saved.agents, saved: true };
+    }
+  }, () => {});
   let lastClient = 0;
   let timer = null;
   let running = null;
@@ -328,6 +354,7 @@ export function createState({ codexBusy = () => false, queued = () => 0, roomsDi
     snapshot = { rev, at: now, ...content };
     if (changed) {
       publishedAt = now;
+      saveLast();
       clearTimeout(held);
       held = null;
       for (const wake of [...waiters]) wake();
@@ -437,7 +464,11 @@ export function createState({ codexBusy = () => false, queued = () => 0, roomsDi
     }
     clearTimeout(timer);
     const looking = active() || wanted() ? openChats?.read().catch(() => {}) : null;
-    running = Promise.all([pollDeck(), pollOrca(force), looking]).then(() => pollTeams()).then(() => {
+    // The picture goes out as soon as the agent list has answered; Orca and sub-agents follow and publish again.
+    running = pollDeck().then(() => {
+      if (!closed) rebuild();
+      return Promise.all([pollOrca(force), looking]);
+    }).then(() => pollTeams()).then(() => {
       running = null;
       if (closed) return;
       rebuild();
@@ -447,6 +478,10 @@ export function createState({ codexBusy = () => false, queued = () => 0, roomsDi
         return;
       }
       schedule();
+    }, () => {
+      // A look that broke must not hold every later one back.
+      running = null;
+      if (!closed) schedule();
     });
     return running;
   }
@@ -501,6 +536,7 @@ export function createState({ codexBusy = () => false, queued = () => 0, roomsDi
       closed = true;
       clearTimeout(timer);
       clearTimeout(held);
+      clearTimeout(lastTimer); // a pending save of the last list is not written after close
       stopEvents();
       for (const wake of [...waiters]) wake();
     },
@@ -508,12 +544,12 @@ export function createState({ codexBusy = () => false, queued = () => 0, roomsDi
     async read({ since, wait = 0, signal } = {}) {
       const wasIdle = !active();
       lastClient = Date.now();
-      if (!snapshot.rev) await (running || refresh());
-      else if (wasIdle && Date.now() - snapshot.at > t.activeMs) await refresh();
+      // Never waits for the look: what is known goes out now, the look goes on behind it.
+      if (!running && wasIdle && Date.now() - snapshot.at > t.activeMs) void refresh();
       else if (wasIdle) schedule();
-      // Coming back: what is only looked up while watched must be in this first answer, not the next.
-      if (wasIdle) {
-        await openChats?.read().catch(() => {});
+      // Coming back: what is only looked up while watched belongs in this answer, but a slow look is not waited for.
+      if (wasIdle && polled) {
+        await Promise.race([openChats?.read().catch(() => {}), new Promise((r) => setTimeout(r, t.openMs).unref())]);
         rebuild(true);
       }
       if (since && since === snapshot.rev && wait > 0 && !closed) {

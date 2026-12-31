@@ -563,3 +563,55 @@ test('out of credits: own state even with free windows, never picked, re-checked
   assert.equal(logins.list().find((x) => x.id === a).state, 'ok');
 });
 
+test('a full window with a reset time says when it is back, even when the tool says out of credits', async (t) => {
+  let clock = 1_000_000_000;
+  const modes = new Map();
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-logins-reset-'));
+  const dir = path.join(home, '.config', 'crew');
+  const fake = path.join(home, 'fake');
+  fs.mkdirSync(fake, { recursive: true });
+  fs.writeFileSync(path.join(fake, 'cli.cjs'), FAKE);
+  const env = { PATH: process.env.PATH, FAKE_DIR: fake };
+  const resolveCli = (name) => ({ cmd: process.execPath, pre: [path.join(fake, 'cli.cjs'), name] });
+  const refused = 'Your workspace is out of credits.';
+  const meters = ({ env: probeEnv }) => {
+    const id = path.basename(probeEnv.CODEX_HOME || probeEnv.CLAUDE_CONFIG_DIR || '').replace(/^(codex|claude)-/, '');
+    const read = async () => {
+      const mode = modes.get(id);
+      if (mode === 'reset') return { windows: [{ name: '5h', used: 100, resetsAt: clock + 3600_000 }], refused, outOfCredits: true };
+      if (mode === 'no-reset') return { windows: [{ name: '5h', used: 100 }], refused, outOfCredits: true };
+      return { windows: [{ name: '5h', used: 10, resetsAt: clock + 3600_000 }], refused: null };
+    };
+    return { codex: { every: 300_000, read }, claude: { every: 600_000, read } };
+  };
+  const logins = createLogins({ env, home, dir, resolveCli, inUse: async () => false, now: () => clock, meters });
+  t.after(async () => {
+    await logins.settled();
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+  });
+  const add = async (email) => {
+    fs.writeFileSync(path.join(fake, 'email'), email);
+    const id = await logins.add({ tool: 'codex' });
+    await logins.waitFor(id);
+    return id;
+  };
+  const [a, b, c] = [await add('a@t.com'), await add('b@t.com'), await add('c@t.com')];
+  modes.set(a, 'reset');
+  modes.set(c, 'no-reset');
+  logins.list();
+  await logins.settled();
+  const row = (id) => logins.list().find((x) => x.id === id);
+
+  // Full and resets at a time: back at that time, not out of credits, and it is waited for
+  assert.equal(row(a).state, 'out');
+  assert.equal(row(a).why, undefined);
+  assert.equal(row(a).resumeAt, clock + 3600_000);
+  logins.setDefault({ tool: 'codex', account: a, chat: 's-reset' });
+  assert.throws(() => logins.pick('codex', { chat: 's-reset' }), (e) => e.code === 'account_out');
+  assert.equal(logins.pick('codex'), b);
+
+  // Full but no reset time: that is out of credits
+  assert.equal(row(c).state, 'out of credits');
+  assert.equal(row(c).why, 'Out of credits.');
+});
+

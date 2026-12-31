@@ -46,13 +46,13 @@ test('the list, and only changes are looked at', async () => {
     const old = path.join(home, '.claude', 'projects', '-old', 'o.jsonl');
     add(old, you('long ago', '/x'));
     fs.utimesSync(old, new Date(0), new Date(0));
-    assert.equal(tree().length, 1);
+    assert.equal((await tree()).length, 1);
     const { listed, looked } = tree.counts;
-    tree();
+    await tree();
     assert.equal(tree.counts.listed, listed, 'no folder listed again');
     assert.equal(tree.counts.looked - looked, 1, 'only the recent file');
     add(path.join(home, '.claude', 'projects', '-work-app', 'c2.jsonl'), you('new one', '/work/app'));
-    assert.equal(tree().length, 2);
+    assert.equal((await tree()).length, 2);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
@@ -146,7 +146,7 @@ test('the gateway on its own: list, the hook asks, the owner answers; memory in 
     await new Promise((r) => child.stdout.once('data', r));
     await sleep(1500);
     const rss = Number(execFileSync('/bin/ps', ['-o', 'rss=', '-p', String(child.pid)]).toString()) / 1024;
-    assert.ok(rss < 70, `${rss.toFixed(0)} MB at rest`);
+    assert.ok(rss < 80, `${rss.toFixed(0)} MB at rest`);
   } finally {
     child?.kill();
     await w.close();

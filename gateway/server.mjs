@@ -405,6 +405,7 @@ export async function start(env = process.env, opts = {}) {
   });
   const routes = {
     'GET /v1/state': (req, q, signal) => state.read({ since: q.get('since'), wait: seconds(q), signal }),
+    'GET /v1/state/older': () => (deck.older ? deck.older() : { sessions: [] }),
     'GET /v1/chat': (req, q, signal) => chat.read({ agent: q.get('agent'), limit: q.get('limit'), since: q.get('since'), wait: seconds(q), signal }),
     'GET /v1/chat/commands': async (req, q) => {
       await state.current();
@@ -704,7 +705,7 @@ export async function start(env = process.env, opts = {}) {
           const { agent } = await json(req, 1024);
           return reply(200, browser.viewer(agent ? state.info(agent) : null));
         }
-        await extras.wake(); // somebody is here: Chief joins the list
+        extras.wake().catch(() => {}); // somebody is here: Chief joins the list when it is up (not waited for)
         // Good morning is for the person picking up a phone or watch, not for the desktop app on this Mac.
         if ((name === 'GET /v1/state' || name === 'GET /v1/chat') && !isLocalDirect(req)) extras.hello();
         route = routes[name] ?? extras.routes[name] ?? extras.rooms(name);

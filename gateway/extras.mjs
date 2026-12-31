@@ -114,6 +114,9 @@ export async function createExtras({ ownApp, modules = {}, config, state, action
   const room = async place => (!place || place === 'mac') && on.defaultRest && projects?.accounts &&
     (await projects.accounts()).accounts.some(a => a.tool === 'codex' && (a.state === 'ok' || a.state === 'low'));
   const paused = (id, available) => id === 'codex' && available ? null : resting(id);
+  let lastRoom = false; // the last answer of room(), for when it is slow
+  let lastApi = []; // Chief's API-key entries, the last time they were asked
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref());
 
   // crew-plugins hook. Only the launch and route adapters at rest.
   const plugins = await (await import('./plugin-hooks.mjs')).pluginHooks({
@@ -271,13 +274,21 @@ export async function createExtras({ ownApp, modules = {}, config, state, action
   if (projects || chiefThere) {
     const fromProjects = routes['GET /v1/harnesses'];
     routes['GET /v1/harnesses'] = guarded(async (req, q, signal) => {
-      await wake();
-      let list = fromProjects ? (await fromProjects(req, q, signal)).harnesses : await chief.listHarnesses();
-      // Chief may also use an API key, which only it knows about.
-      if (fromProjects && chief) list = [...list, ...(await chief.listHarnesses().catch(() => [])).filter((h) => h.id === 'api')];
-      const available = await room(q.get('place'));
+      // With the projects engine, Chief starts behind the answer; without it, Chief is the only source and is awaited.
+      if (fromProjects) wake().catch(() => {});
+      else await wake();
+      const got = fromProjects ? await fromProjects(req, q, signal) : null;
+      let list = got ? got.harnesses : await chief.listHarnesses();
+      // Chief may also use an API key, which only it knows about. Asked with a short wait; the last answer is kept.
+      if (fromProjects && chief) {
+        const fresh = await Promise.race([chief.listHarnesses().then((l) => l.filter((h) => h.id === 'api')).catch(() => []), pause(300).then(() => null)]);
+        if (fresh) lastApi = fresh;
+        list = [...list, ...lastApi];
+      }
+      // The room check asks the accounts; a slow answer is not waited for, the last one is used.
+      const available = await Promise.race([room(q.get('place')).then((v) => (lastRoom = !!v)), pause(300).then(() => lastRoom)]);
       return { harnesses: list.map(h => paused(h.id, available) ? { ...h, ready:false, why:resting(h.id) }
-        : available && h.id === 'codex' ? { ...h, restingUntil: undefined } : h) };
+        : available && h.id === 'codex' ? { ...h, restingUntil: undefined } : h), ...(got?.looking ? { looking: true } : {}) };
     });
     const options = routes['GET /v1/projects/options'];
     if (options) {

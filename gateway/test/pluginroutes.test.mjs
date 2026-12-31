@@ -32,9 +32,16 @@ test('plugins/found returns cached list immediately and refreshes behind it', as
     },
   });
   t.after(() => w.close());
+  // The first answer does not wait for the look: nothing found yet, and it says so.
   const first = await w.call('GET', '/v1/plugins/found');
   assert.equal(first.status, 200);
-  assert.equal(first.body.found[0].name, 'Notion');
+  assert.equal(first.body.refreshing, true);
+  let got = first;
+  for (let i = 0; i < 100 && !got.body.found.length; i++) {
+    await new Promise((r) => setTimeout(r, 20));
+    got = await w.call('GET', '/v1/plugins/found');
+  }
+  assert.equal(got.body.found[0].name, 'Notion');
   assert.equal(calls, 1);
   // Cached within 60s returns immediately without re-invoking slow finder.
   const second = await w.call('GET', '/v1/plugins/found');

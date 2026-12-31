@@ -4,6 +4,7 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { Failure } from './errors.mjs';
 import { defaultResolver } from './projects/cli.mjs';
+import { slowRun } from './slow.mjs';
 
 // The server has already checked the token. A web page (Origin) never gets in; from another device only
 // connecting, removing and switching on for an agent. Lasting approvals and settings files stay on the Mac.
@@ -54,7 +55,7 @@ export async function pluginHooks({config, state, actions, push, routes, json, p
       return shown(req, next);
     }
     // The address comes from the list the owner sees, never from the request.
-    const item = (await found()).find(f => f.id === body.id && f.url);
+    const item = (await foundNow()).find(f => f.id === body.id && f.url);
     if (!item) throw new Failure(404,'That connector is not in the list any more.');
     return shown(req,await (await load()).everywhere(item));
   };
@@ -71,7 +72,8 @@ export async function pluginHooks({config, state, actions, push, routes, json, p
   const refreshFound = () => (refreshing ??= (async () => {
     try {
       const { findConnectors } = await import('./mcp-found.mjs');
-      const list = await (deps?.found ? deps.found() : findConnectors(config));
+      const list = await slowRun(() => (deps?.found ? deps.found() : findConnectors(config)), { limit: 15_000 });
+      if (list === null) throw new Error('plugins/found took too long; the last list stays');
       listed = { version: 2, at: Date.now(), list };
       if (!deps?.found && fs.existsSync(config.dir)) {
         try {
@@ -85,13 +87,14 @@ export async function pluginHooks({config, state, actions, push, routes, json, p
       refreshing = null;
     }
   })());
-  const found = async () => {
-    if (listed) {
-      if (listed.at < Date.now() - 60000 && !refreshing) void refreshFound().catch(() => {});
-      return listed.list;
-    }
-    return refreshFound();
+  // Never waits for the look: the last list goes out (saved on disk), a missing one is looked for behind it.
+  // The answer says `refreshing` while that goes on, so the page can say it is still looking.
+  const found = () => {
+    if (!listed || (listed.at < Date.now() - 60000 && !refreshing)) void refreshFound().catch(() => {});
+    return listed?.list ?? [];
   };
+  // For an action that names one found connector: waits for the look when there is no list yet.
+  const foundNow = async () => (listed ? found() : refreshFound());
   routes['GET /v1/plugins/found'] = async req => {
     allowed(req);
     const list = await found();

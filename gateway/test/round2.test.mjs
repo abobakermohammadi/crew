@@ -153,7 +153,15 @@ test('a slow first poll is waited for, not reported as down', async () => {
     w.deck.reply['/api/agents'] = async () => (await sleep(500), w.deck.data);
     const app = await start(w.env, { host: '127.0.0.1', modules: { projects: null, chief: null } });
     w.use(app);
-    const state = await w.state();
+    // The first answer comes at once, still looking; it is not reported as down while it looks.
+    const early = await w.state();
+    assert.equal(early.looking, true);
+    assert.ok(!early.machines.some((m) => /not answering/.test(m.note || '')));
+    let state = early;
+    for (let i = 0; i < 100 && state.agents.length < 4; i++) {
+      await sleep(20);
+      state = await w.state();
+    }
     assert.equal(state.machines[0].connected, true);
     assert.equal(state.agents.length, 4);
   } finally {

@@ -2,6 +2,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { sharedShell } from '../win-shell.mjs';
 
 /** A LaunchAgent has a short PATH, so the usual install folders are tried too. Windows passes its own resolver. */
 export function defaultResolver({ env, home }) {
@@ -46,11 +47,9 @@ export function windowsResolver({ env, home }) {
 const system = (name) => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', name);
 
 /** Every process with its parent, or null when Windows will not say. */
-const processList = (timeout = 15_000) => new Promise((resolve) => {
-  execFile(system('WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }'],
-    { windowsHide: true, timeout, maxBuffer: 4 << 20 }, (error, out) =>
-      resolve(error ? null : String(out).split('\n').map((l) => l.trim().split(/\s+/).map(Number)).filter(([pid, parent]) => pid > 0 && parent >= 0)));
-});
+// Asked of the one PowerShell that stays open (win-shell.mjs), never a new one for each question.
+const processList = (timeout = 15_000) => sharedShell(system('WindowsPowerShell\\v1.0\\powershell.exe')).run('Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }', { timeout })
+  .then((out) => (out ? out.split('\n').map((l) => l.trim().split(/\s+/).map(Number)).filter(([pid, parent]) => pid > 0 && parent >= 0) : null));
 
 /**
  * Ends a program with everything it started, on Windows, and says whether it is really gone. taskkill can be

@@ -75,11 +75,18 @@ const read = (file) => {
   }
 };
 
-const cleanLabel = (raw) => String(raw)
-  .replace(/^claude\.ai\s+/i, '')
-  .replace(/(?:\s+|[-_])mcp$/i, '')
-  .replace(/\s+/g, ' ')
-  .trim();
+// "plugin:marketing:amplitude" is shown as "Amplitude"; a two-letter word stays capitals ("amplitude-eu": "Amplitude EU").
+const titleWord = (w) => (w.length <= 2 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1));
+const cleanLabel = (raw) => {
+  const plugin = /^plugin:[^:]+:/i.test(String(raw));
+  const text = String(raw)
+    .replace(/^claude\.ai\s+/i, '')
+    .replace(/^plugin:[^:]+:/i, '')
+    .replace(/(?:\s+|[-_])mcp$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plugin ? text.replace(/[-_]+/g, ' ').split(' ').map(titleWord).join(' ') : text;
+};
 
 const matchCatalog = (cleaned, url) => {
   const low = cleaned.toLowerCase();

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { findCheckout, headBranch, originUrl, remoteKey, shortHash } from './git.mjs';
+import { slowRun } from '../slow.mjs';
 
 const STATUS_MS = 30_000;
 const RECENT = 14 * 86_400_000;
@@ -173,15 +174,12 @@ export function createDiscovery({ home, git, extraFolders = async () => [], root
     return [...repos.values()];
   }
 
-  async function look(repo) {
+  const primaryOf = (repo) => [...repo.checkouts.values()].sort((a, b) => b.sessionAt - a.sessionAt || Number(a.linked) - Number(b.linked) || b.at - a.at)[0];
+
+  // The row from what is known now: git is never asked here. The status is the last one git said.
+  function rowOf(repo) {
     const all = [...repo.checkouts.values()];
-    const primary = all.sort((a, b) => b.sessionAt - a.sessionAt || Number(a.linked) - Number(b.linked) || b.at - a.at)[0];
-    const now = Date.now();
-    if (now - (lastRun.get(repo.commonDir) || 0) >= STATUS_MS) {
-      lastRun.set(repo.commonDir, now);
-      const r = await git.attempt(primary.root, ['status', '--porcelain=v2', '--branch'], { readOnly: true, timeout: 10_000 });
-      if (r.ok) status.set(primary.root, parseStatus(r.stdout));
-    }
+    const primary = primaryOf(repo);
     const got = status.get(primary.root);
     return {
       ...repo, at: Math.round(Math.max(...all.map((c) => Math.max(c.at, c.sessionAt)))),
@@ -189,20 +187,37 @@ export function createDiscovery({ home, git, extraFolders = async () => [], root
     };
   }
 
+  // Asks git for a repo's status when it is stale. Behind the answer, never inside a request.
+  async function refreshOne(repo) {
+    const primary = primaryOf(repo);
+    const now = Date.now();
+    if (now - (lastRun.get(repo.commonDir) || 0) < STATUS_MS) return;
+    lastRun.set(repo.commonDir, now);
+    const r = await git.attempt(primary.root, ['status', '--porcelain=v2', '--branch'], { readOnly: true, timeout: 10_000 });
+    if (r.ok) status.set(primary.root, parseStatus(r.stdout));
+  }
+
+  let looking = null;
+  // Three at a time: an 8 GB machine full of agents should barely notice. One round at a time.
+  function refreshAll(found) {
+    looking ??= (async () => {
+      let next = 0;
+      await Promise.all(Array.from({ length: 3 }, async () => {
+        while (next < found.length) {
+          const repo = found[next++];
+          await slowRun(() => refreshOne(repo), { limit: 10_000 }).catch(() => {});
+        }
+      }));
+    })().finally(() => (looking = null));
+    return looking;
+  }
+
   return {
     find,
     async repos(sessions) {
       const found = await find(sessions);
-      const out = [];
-      let next = 0;
-      // Three at a time: an 8 GB machine full of agents should barely notice.
-      await Promise.all(Array.from({ length: 3 }, async () => {
-        while (next < found.length) {
-          const i = next++;
-          out[i] = await look(found[i]);
-        }
-      }));
-      return out.sort((a, b) => b.at - a.at);
+      void refreshAll(found);
+      return found.map(rowOf).sort((a, b) => b.at - a.at);
     },
     /** This machine's repo for a key: the one used most lately if there are several clones. */
     async byKey(key, sessions) {

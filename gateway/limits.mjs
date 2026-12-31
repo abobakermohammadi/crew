@@ -142,9 +142,9 @@ export function createLimits({ home, dir, meters = {}, resting = () => [], onLim
   }
 
   // ~/.claude.json holds what Claude Code last fetched for its own /usage screen. Only that key is used.
-  function claudeCache() {
+  async function claudeCache() {
     try {
-      const c = JSON.parse(fs.readFileSync(path.join(home, '.claude.json'), 'utf8')).cachedUsageUtilization;
+      const c = JSON.parse(await fs.promises.readFile(path.join(home, '.claude.json'), 'utf8')).cachedUsageUtilization;
       return c?.utilization ? { at: Number(c.fetchedAtMs) || 0, use: c.utilization } : null;
     } catch {
       return null;
@@ -152,7 +152,7 @@ export function createLimits({ home, dir, meters = {}, resting = () => [], onLim
   }
 
   async function claude(t) {
-    const known = claudeCache();
+    const known = await claudeCache();
     let why;
     if (known && t - known.at < FRESH) {
       for (const [key, name] of Object.entries(CLAUDE_WINDOWS)) {

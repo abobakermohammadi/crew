@@ -1,8 +1,8 @@
 // Who started whom, from one CIM query. Same result shape as the gateway's processes.mjs (lib/teams.mjs uses it).
 // Command lines are looked at inside PowerShell only to tell which tool a node.exe is; they never come back.
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { sharedShell } from './lib/win-shell.mjs';
 
 const MIN_MS = 15_000;
 // One line, single quotes only, so it survives Windows argument quoting untouched. Constant: nothing is ever added to it.
@@ -18,11 +18,9 @@ export const CIM_SCRIPT = [
 export const powershellPath = (env) =>
   path.win32.join(env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
+// The one PowerShell that stays open (lib/win-shell.mjs): no new one for each scan. '' when it fails.
 export function queryProcesses(env) {
-  return new Promise((resolve) => {
-    execFile(powershellPath(env), ['-NoProfile', '-NonInteractive', '-Command', CIM_SCRIPT],
-      { timeout: 10_000, maxBuffer: 4 << 20, windowsHide: true }, (e, out) => resolve(e ? '' : String(out)));
-  });
+  return sharedShell(powershellPath(env)).run(CIM_SCRIPT, { timeout: 10_000 });
 }
 
 /** pid -> {ppid, name}. A "parent" that started after its child is a reused pid and is dropped. */

@@ -24,7 +24,9 @@ export function accountsInOrder(list, now = Date.now()) {
   const once = [...new Map(list.map((a) => [a.id ?? a.label, a])).values()];
   const wait = (a) => {
     if (a.signedIn === false) return Infinity;
-    const full = (a.windows || []).filter((w) => (w.used || 0) >= 100 && (w.resetsAt || 0) > now).map((w) => w.resetsAt);
+    // Full means 95% used, as the gateway sets the account to 'out' there. A full window with a reset time
+    // is waited for, even when the account says out of credits: that wait is what the owner sees.
+    const full = (a.windows || []).filter((w) => (w.used || 0) >= 95 && (w.resetsAt || 0) > now).map((w) => w.resetsAt);
     return full.length ? Math.max(...full) : /credit/i.test(a.state || '') ? Number.MAX_SAFE_INTEGER : 0;
   };
   return once.map((a) => ({ a, wait: wait(a) })).sort((x, y) => (x.wait === y.wait ? 0 : x.wait - y.wait)).map(({ a, wait: w }) => ({ ...a, freeNow: w === 0 }));

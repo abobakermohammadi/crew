@@ -257,7 +257,8 @@ export function createUsage({ home, dir, env = process.env, pauseMs = 5, now = D
       else Object.assign(ctx, offsets[file]?.c);
       ctx.file = file;
       if (size === from) return;
-      const fd = fs.openSync(file, 'r');
+      // Read in small pieces with the loop in between: a big transcript never holds the event loop.
+      const fh = await fs.promises.open(file, 'r');
       try {
         const buf = Buffer.allocUnsafe(CHUNK);
         let carry = [];
@@ -265,7 +266,7 @@ export function createUsage({ home, dir, env = process.env, pauseMs = 5, now = D
         let dropping = false;
         let done = from; // bytes up to the last whole line
         while (from < size) {
-          const n = fs.readSync(fd, buf, 0, Math.min(CHUNK, size - from), from);
+          const { bytesRead: n } = await fh.read(buf, 0, Math.min(CHUNK, size - from), from);
           if (!n) break;
           from += n;
           const data = buf.subarray(0, n);
@@ -299,7 +300,7 @@ export function createUsage({ home, dir, env = process.env, pauseMs = 5, now = D
           await pause(pauseMs);
         }
       } finally {
-        fs.closeSync(fd);
+        await fh.close();
       }
     }
 

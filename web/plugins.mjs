@@ -279,7 +279,8 @@ export function plugins({ get, post, redraw }) {
     const others = found.view((data) => {
       currentFound = data;
       const foundRows = filterFound(data.found);
-      if (!foundRows.length) return [];
+      // Nothing found yet while the look runs: say so, not that there is nothing.
+      if (!foundRows.length) return data?.refreshing ? [small('Still looking…')] : [];
       const claudeOnly = foundRows.every((f) => f.from === 'Claude');
       return [
         el('h4', '', claudeOnly ? 'Connected in Claude' : here('Already on this Mac')),

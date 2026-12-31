@@ -590,7 +590,8 @@ export function createLogins({ env = process.env, home, dir, resolveCli = defaul
   function view(a, _, list = []) {
     const windows = windowsOf(a);
     const top = Math.max(-1, ...windows.map((w) => w.used));
-    const outOfCredits = !a.signedOut && (!!a.outOfCreditsAt || !!a.limits?.outOfCredits);
+    // A full window that resets says when it is back, even when the tool calls it out of credits.
+    const outOfCredits = !a.signedOut && !full(a).some((w) => w.resetsAt) && (!!a.outOfCreditsAt || !!a.limits?.outOfCredits);
     const state = a.signedOut ? 'out'
       : outOfCredits ? 'out of credits'
       : a.limits?.refused || top >= STOP_AT ? 'out'

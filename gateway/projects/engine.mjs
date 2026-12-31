@@ -519,7 +519,12 @@ export function createProjects({
     runs: () => machine.runs.list(),
     list,
     options,
-    harnesses: async (place) => ({ harnesses: await harnessList(place || 'mac') }),
+    // This Mac's list never waits for the tools to be asked (each is a CLI call): the last list, or looking.
+    harnesses: async (place) => {
+      if ((place || 'mac') !== 'mac') return { harnesses: await harnessList(place) };
+      const { list, looking } = machine.harnesses.peek();
+      return { harnesses: publicHarnesses(list, restingUntil), ...(looking ? { looking: true } : {}) };
+    },
     start,
     move,
     job: (query) => jobs.get(query),

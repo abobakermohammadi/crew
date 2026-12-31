@@ -74,7 +74,7 @@ function parseLine(tool, line) {
 }
 
 export function createOwnDeck({ home, env, dir }, { machine: machineName, hosts: given, bins, deepMs, freshMs = FRESH, askMs = ASKED } = {}) {
-  const scan = createScan({ home, env, deepMs });
+  const scan = createScan({ home, env, deepMs, dir });
   const awayFile = path.join(dir, 'away');
   const listeners = new Set();
   const approvals = new Map();
@@ -280,6 +280,12 @@ export function createOwnDeck({ home, env, dir }, { machine: machineName, hosts:
 
   return {
     agents,
+    // Chats older than the 14-day window: read only when asked (GET /v1/state/older).
+    async older() {
+      name ||= (await import('./config.mjs')).computerName();
+      const found = await scan.older(40);
+      return { sessions: found.map((s) => ({ ...s, machine: name })) };
+    },
     chat,
     send,
     async stop({ run }) {
