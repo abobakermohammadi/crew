@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>crew</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>crew</string>
+			</array>
+		</dict>
+	</array>
+	<key>CrewGroup</key>
+	<string>$(CREW_GROUP)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan the pairing code shown on your Mac.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Unlock before opening your Mac or PC screen.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Connect to the Crew gateway on your Mac.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Talk to your agents.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save pictures your agents shared.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Show your words as you talk. They are recognised on this iPhone and never sent to Apple.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchPage</string>
+		<key>UIImageName</key>
+		<string>LaunchAlfred</string>
+	</dict>
+</dict>
+</plist>

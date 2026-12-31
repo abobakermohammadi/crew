@@ -1,0 +1,4 @@
+CREW_PREFIX = com.example
+CREW_APP_ID = $(CREW_PREFIX).crew
+CREW_GROUP = group.$(CREW_APP_ID)
+#include? "Local.xcconfig"

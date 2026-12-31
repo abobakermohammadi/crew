@@ -1,0 +1,8 @@
+<resources>
+    <style name="Crew" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">@color/page</item>
+        <item name="android:navigationBarColor">@color/page</item>
+    </style>
+    <color name="page">#171717</color>
+</resources>

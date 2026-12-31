@@ -1,0 +1,26 @@
+# Builds a debug APK on GitHub's machines. For a PRIVATE repository. Needs no secrets.
+name: apk
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4.5.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: bash check.sh --no-gradle
+      - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@v4.4.3
+        with:
+          name: crew-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

@@ -1,0 +1,534 @@
+// !$*UTF8*$!
+{
+	"archiveVersion" = "1";
+	"classes" = {
+	};
+	"objectVersion" = "77";
+	"objects" = {
+		"A1D17F8CB2AD382E91D6C80D" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text.xcconfig";
+			"path" = "Config/Base.xcconfig";
+			"sourceTree" = "<group>";
+		};
+		"A01B5CB932856B6168E43F89" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "Shared";
+			"sourceTree" = "<group>";
+		};
+		"9F566BA4563918C8C0E29079" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "Phone";
+			"sourceTree" = "<group>";
+		};
+		"A3A88C33E354EABABD714193" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "PhoneWidgets";
+			"sourceTree" = "<group>";
+		};
+		"FCF645A94BE373871B7D9B75" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "Watch";
+			"sourceTree" = "<group>";
+		};
+		"42D5CA588269FEA67BC4E80E" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+			"path" = "WatchWidgets";
+			"sourceTree" = "<group>";
+		};
+		"36C8E8886F812FBC89E5EA52" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.application";
+			"includeInIndex" = "0";
+			"path" = "Crew.app";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"4A9C7315AE6F5A63680E7012" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.app-extension";
+			"includeInIndex" = "0";
+			"path" = "CrewWidgets.appex";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"F28FEDE60DEFD167EB168418" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.application";
+			"includeInIndex" = "0";
+			"path" = "CrewWatch.app";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"42F955FA18B826497545BD24" = {
+			"isa" = "PBXFileReference";
+			"explicitFileType" = "wrapper.app-extension";
+			"includeInIndex" = "0";
+			"path" = "CrewWatchWidgets.appex";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"F82C06BF29B68F0EB5A72E1D" = {
+			"isa" = "PBXGroup";
+			"children" = ("36C8E8886F812FBC89E5EA52", "4A9C7315AE6F5A63680E7012", "F28FEDE60DEFD167EB168418", "42F955FA18B826497545BD24", );
+			"name" = "Products";
+			"sourceTree" = "<group>";
+		};
+		"FAD58DE7366495DB4650CFEF" = {
+			"isa" = "PBXGroup";
+			"children" = ("A1D17F8CB2AD382E91D6C80D", "A01B5CB932856B6168E43F89", "9F566BA4563918C8C0E29079", "A3A88C33E354EABABD714193", "FCF645A94BE373871B7D9B75", "42D5CA588269FEA67BC4E80E", "F82C06BF29B68F0EB5A72E1D", );
+			"sourceTree" = "<group>";
+		};
+		"20702395558A542B2383B227" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"EE2B87BDA5C923DDDAB50F11" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"73DB6C9E715C33543BBC3FD2" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"DD85DAA6C2C0A7FEC84BAF0A" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "4A9C7315AE6F5A63680E7012";
+			"settings" = {
+				"ATTRIBUTES" = ("RemoveHeadersOnCopy", );
+			};
+		};
+		"27C06E007143847D3ED33D9C" = {
+			"isa" = "PBXCopyFilesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"dstPath" = "";
+			"dstSubfolderSpec" = "13";
+			"files" = ("DD85DAA6C2C0A7FEC84BAF0A", );
+			"name" = "Embed CrewWidgets";
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"4D5CD77C5BE48152C05F53AF" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "46F86FAA6BBF9AC94A7E4595";
+			"proxyType" = "1";
+			"remoteGlobalIDString" = "1F2315E6C3C6D20B64661746";
+			"remoteInfo" = "CrewWidgets";
+		};
+		"84039981FCE5C5F7A5189067" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "1F2315E6C3C6D20B64661746";
+			"targetProxy" = "4D5CD77C5BE48152C05F53AF";
+		};
+		"21DC502F634DBEB85BB0989E" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "F28FEDE60DEFD167EB168418";
+			"settings" = {
+				"ATTRIBUTES" = ("RemoveHeadersOnCopy", );
+			};
+		};
+		"9334A80410DE0409DA110FDB" = {
+			"isa" = "PBXCopyFilesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"dstPath" = "$(CONTENTS_FOLDER_PATH)/Watch";
+			"dstSubfolderSpec" = "16";
+			"files" = ("21DC502F634DBEB85BB0989E", );
+			"name" = "Embed CrewWatch";
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"0C0BBCEA362EEDC1D44BA7BF" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "46F86FAA6BBF9AC94A7E4595";
+			"proxyType" = "1";
+			"remoteGlobalIDString" = "F1AE77146B8F84C010EEFDF6";
+			"remoteInfo" = "CrewWatch";
+		};
+		"444F200F922C4039FAC3207A" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "F1AE77146B8F84C010EEFDF6";
+			"targetProxy" = "0C0BBCEA362EEDC1D44BA7BF";
+		};
+		"197363E76F44EEFCB80BC95C" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(CREW_APP_ID)";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SDKROOT" = "iphoneos";
+				"INFOPLIST_FILE" = "Config/Phone.plist";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/Phone.entitlements";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Crew";
+				"MARKETING_VERSION" = "0.1";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"SWIFT_VERSION" = "5.0";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SKIP_INSTALL" = "NO";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "18.0";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "NO";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait";
+				"INFOPLIST_KEY_UIUserInterfaceStyle" = "Dark";
+			};
+		};
+		"70559EE16F4D7E4E8397144F" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(CREW_APP_ID)";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SDKROOT" = "iphoneos";
+				"INFOPLIST_FILE" = "Config/Phone.plist";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/Phone.entitlements";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Crew";
+				"MARKETING_VERSION" = "0.1";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"SWIFT_VERSION" = "5.0";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SKIP_INSTALL" = "NO";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "18.0";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"INFOPLIST_KEY_UILaunchScreen_Generation" = "NO";
+				"INFOPLIST_KEY_UISupportedInterfaceOrientations" = "UIInterfaceOrientationPortrait";
+				"INFOPLIST_KEY_UIUserInterfaceStyle" = "Dark";
+			};
+		};
+		"BD74F5E0B4841B43C4B9C198" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("197363E76F44EEFCB80BC95C", "70559EE16F4D7E4E8397144F", );
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"824E8500A626D223CE2D8C3B" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "BD74F5E0B4841B43C4B9C198";
+			"buildPhases" = ("20702395558A542B2383B227", "EE2B87BDA5C923DDDAB50F11", "73DB6C9E715C33543BBC3FD2", "27C06E007143847D3ED33D9C", "9334A80410DE0409DA110FDB", );
+			"buildRules" = ();
+			"dependencies" = ("84039981FCE5C5F7A5189067", "444F200F922C4039FAC3207A", );
+			"fileSystemSynchronizedGroups" = ("A01B5CB932856B6168E43F89", "9F566BA4563918C8C0E29079", );
+			"name" = "Crew";
+			"productName" = "Crew";
+			"productReference" = "36C8E8886F812FBC89E5EA52";
+			"productType" = "com.apple.product-type.application";
+		};
+		"56FFF09DB491C0E59D857CCD" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"CDC01B4345C4361313D8F7AE" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"52B524E3378254FDE8AD5932" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"0226C2824D9A139D57CEF398" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(CREW_APP_ID).widgets";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SDKROOT" = "iphoneos";
+				"INFOPLIST_FILE" = "Config/PhoneWidgets.plist";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/PhoneWidgets.entitlements";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Crew";
+				"MARKETING_VERSION" = "0.1";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"SWIFT_VERSION" = "5.0";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SKIP_INSTALL" = "YES";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "18.0";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+			};
+		};
+		"96D4498A50D999767AB6E8AA" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(CREW_APP_ID).widgets";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SDKROOT" = "iphoneos";
+				"INFOPLIST_FILE" = "Config/PhoneWidgets.plist";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/PhoneWidgets.entitlements";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Crew";
+				"MARKETING_VERSION" = "0.1";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"SWIFT_VERSION" = "5.0";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SKIP_INSTALL" = "YES";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "18.0";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+			};
+		};
+		"10221454A435E05A90DCD47A" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("0226C2824D9A139D57CEF398", "96D4498A50D999767AB6E8AA", );
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"1F2315E6C3C6D20B64661746" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "10221454A435E05A90DCD47A";
+			"buildPhases" = ("56FFF09DB491C0E59D857CCD", "CDC01B4345C4361313D8F7AE", "52B524E3378254FDE8AD5932", );
+			"buildRules" = ();
+			"dependencies" = ();
+			"fileSystemSynchronizedGroups" = ("A01B5CB932856B6168E43F89", "A3A88C33E354EABABD714193", );
+			"name" = "CrewWidgets";
+			"productName" = "CrewWidgets";
+			"productReference" = "4A9C7315AE6F5A63680E7012";
+			"productType" = "com.apple.product-type.app-extension";
+		};
+		"1C288E301BE1B99CF62D094B" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"95DE31934273166D3791F3E8" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"D4883240D7B21F38B7009396" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"1FE06567B946EF79DD5F3C3C" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "42F955FA18B826497545BD24";
+			"settings" = {
+				"ATTRIBUTES" = ("RemoveHeadersOnCopy", );
+			};
+		};
+		"9E0BC4AA5E360F9F02EE6987" = {
+			"isa" = "PBXCopyFilesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"dstPath" = "";
+			"dstSubfolderSpec" = "13";
+			"files" = ("1FE06567B946EF79DD5F3C3C", );
+			"name" = "Embed CrewWatchWidgets";
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"F5C9D994923191C8D96E0626" = {
+			"isa" = "PBXContainerItemProxy";
+			"containerPortal" = "46F86FAA6BBF9AC94A7E4595";
+			"proxyType" = "1";
+			"remoteGlobalIDString" = "C98737CF552840400F50F731";
+			"remoteInfo" = "CrewWatchWidgets";
+		};
+		"EDC30AFEDE836E0EB7F1638C" = {
+			"isa" = "PBXTargetDependency";
+			"target" = "C98737CF552840400F50F731";
+			"targetProxy" = "F5C9D994923191C8D96E0626";
+		};
+		"492472424627F7202A52A5E7" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(CREW_APP_ID).watch";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SDKROOT" = "watchos";
+				"INFOPLIST_FILE" = "Config/Watch.plist";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/Watch.entitlements";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Crew";
+				"MARKETING_VERSION" = "0.1";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"SWIFT_VERSION" = "5.0";
+				"TARGETED_DEVICE_FAMILY" = "4";
+				"SKIP_INSTALL" = "YES";
+				"WATCHOS_DEPLOYMENT_TARGET" = "11.0";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+			};
+		};
+		"6BDEAA2D293729A73843804E" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(CREW_APP_ID).watch";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SDKROOT" = "watchos";
+				"INFOPLIST_FILE" = "Config/Watch.plist";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/Watch.entitlements";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Crew";
+				"MARKETING_VERSION" = "0.1";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"SWIFT_VERSION" = "5.0";
+				"TARGETED_DEVICE_FAMILY" = "4";
+				"SKIP_INSTALL" = "YES";
+				"WATCHOS_DEPLOYMENT_TARGET" = "11.0";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+			};
+		};
+		"11106CA37F06D791C1587CD9" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("492472424627F7202A52A5E7", "6BDEAA2D293729A73843804E", );
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"F1AE77146B8F84C010EEFDF6" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "11106CA37F06D791C1587CD9";
+			"buildPhases" = ("1C288E301BE1B99CF62D094B", "95DE31934273166D3791F3E8", "D4883240D7B21F38B7009396", "9E0BC4AA5E360F9F02EE6987", );
+			"buildRules" = ();
+			"dependencies" = ("EDC30AFEDE836E0EB7F1638C", );
+			"fileSystemSynchronizedGroups" = ("A01B5CB932856B6168E43F89", "FCF645A94BE373871B7D9B75", );
+			"name" = "CrewWatch";
+			"productName" = "CrewWatch";
+			"productReference" = "F28FEDE60DEFD167EB168418";
+			"productType" = "com.apple.product-type.application";
+		};
+		"54E2A55699AAB5EF8EE94339" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"248312F049176EC8C0ED3B16" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"D2F8546092C4DF87949818FA" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = ();
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"998E6E51359AC634982992BC" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(CREW_APP_ID).watch.widgets";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SDKROOT" = "watchos";
+				"INFOPLIST_FILE" = "Config/WatchWidgets.plist";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/WatchWidgets.entitlements";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Crew";
+				"MARKETING_VERSION" = "0.1";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"SWIFT_VERSION" = "5.0";
+				"TARGETED_DEVICE_FAMILY" = "4";
+				"SKIP_INSTALL" = "YES";
+				"WATCHOS_DEPLOYMENT_TARGET" = "11.0";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+			};
+		};
+		"DB07A952E63385C41C52EA39" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_BUNDLE_IDENTIFIER" = "$(CREW_APP_ID).watch.widgets";
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"SDKROOT" = "watchos";
+				"INFOPLIST_FILE" = "Config/WatchWidgets.plist";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+				"CODE_SIGN_ENTITLEMENTS" = "Config/WatchWidgets.entitlements";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Crew";
+				"MARKETING_VERSION" = "0.1";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"SWIFT_VERSION" = "5.0";
+				"TARGETED_DEVICE_FAMILY" = "4";
+				"SKIP_INSTALL" = "YES";
+				"WATCHOS_DEPLOYMENT_TARGET" = "11.0";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"LD_RUNPATH_SEARCH_PATHS" = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+			};
+		};
+		"6E720B5E54FA70C9275C5B52" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("998E6E51359AC634982992BC", "DB07A952E63385C41C52EA39", );
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"C98737CF552840400F50F731" = {
+			"isa" = "PBXNativeTarget";
+			"buildConfigurationList" = "6E720B5E54FA70C9275C5B52";
+			"buildPhases" = ("54E2A55699AAB5EF8EE94339", "248312F049176EC8C0ED3B16", "D2F8546092C4DF87949818FA", );
+			"buildRules" = ();
+			"dependencies" = ();
+			"fileSystemSynchronizedGroups" = ("A01B5CB932856B6168E43F89", "42D5CA588269FEA67BC4E80E", );
+			"name" = "CrewWatchWidgets";
+			"productName" = "CrewWatchWidgets";
+			"productReference" = "42F955FA18B826497545BD24";
+			"productType" = "com.apple.product-type.app-extension";
+		};
+		"FA9139DD8B03E3F922556BF8" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"CLANG_ENABLE_MODULES" = "YES";
+				"DEAD_CODE_STRIPPING" = "YES";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG";
+				"ONLY_ACTIVE_ARCH" = "YES";
+				"ENABLE_TESTABILITY" = "YES";
+			};
+			"baseConfigurationReference" = "A1D17F8CB2AD382E91D6C80D";
+		};
+		"FFE2104CCFAB79205AC64460" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"CLANG_ENABLE_MODULES" = "YES";
+				"DEAD_CODE_STRIPPING" = "YES";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"SWIFT_COMPILATION_MODE" = "wholemodule";
+			};
+			"baseConfigurationReference" = "A1D17F8CB2AD382E91D6C80D";
+		};
+		"9873F885523C5B8D7C91F5AE" = {
+			"isa" = "XCConfigurationList";
+			"buildConfigurations" = ("FA9139DD8B03E3F922556BF8", "FFE2104CCFAB79205AC64460", );
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+		};
+		"46F86FAA6BBF9AC94A7E4595" = {
+			"isa" = "PBXProject";
+			"attributes" = {
+				"BuildIndependentTargetsInParallel" = "1";
+				"LastUpgradeCheck" = "2700";
+			};
+			"buildConfigurationList" = "9873F885523C5B8D7C91F5AE";
+			"developmentRegion" = "en";
+			"hasScannedForEncodings" = "0";
+			"knownRegions" = ("en", "Base", );
+			"mainGroup" = "FAD58DE7366495DB4650CFEF";
+			"productRefGroup" = "F82C06BF29B68F0EB5A72E1D";
+			"projectDirPath" = "";
+			"projectRoot" = "";
+			"targets" = ("824E8500A626D223CE2D8C3B", "1F2315E6C3C6D20B64661746", "F1AE77146B8F84C010EEFDF6", "C98737CF552840400F50F731", );
+			"preferredProjectObjectVersion" = "77";
+		};
+	};
+	"rootObject" = "46F86FAA6BBF9AC94A7E4595";
+}

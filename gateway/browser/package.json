@@ -1,0 +1,8 @@
+{
+  "name": "crew-browser",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.4" },
+  "scripts": { "test": "node --test --test-concurrency=1 *.test.mjs" },
+  "dependencies": { "agent-browser": "0.45.1" }
+}

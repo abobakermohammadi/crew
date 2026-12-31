@@ -1,0 +1,18 @@
+.DS_Store
+node_modules/
+.build/
+build/
+DerivedData/
+xcuserdata/
+apple/Config/Local.xcconfig
+*.p8
+# Built things
+.build/
+desktop/build/
+bar/build/
+screen/build/
+.sign-identity
+.DS_Store
+docs/shots/
+desktop/.build-app
+windows/Crew-Windows-full.zip

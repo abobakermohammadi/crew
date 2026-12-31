@@ -1,0 +1,577 @@
+{
+  "plan": {
+    "rev": "75",
+    "state": "go",
+    "goAt": 1767200008900,
+    "goRev": "22",
+    "days": 3,
+    "nodes": {
+      "goal": {
+        "id": "goal",
+        "kind": "goal",
+        "title": "Goal",
+        "text": "Build a full room plan",
+        "items": [],
+        "state": "works",
+        "owner": "lead",
+        "by": "owner",
+        "at": 1767200000200,
+        "isNew": false
+      },
+      "skill-clarity": {
+        "id": "skill-clarity",
+        "kind": "skill",
+        "title": "clarity",
+        "text": "",
+        "items": [
+          {
+            "k": "Source",
+            "v": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "link": "https://example.org/skills"
+          },
+          {
+            "k": "Licence",
+            "v": "MIT"
+          }
+        ],
+        "state": "planned",
+        "owner": "lead",
+        "by": "lead",
+        "at": 1767200005700,
+        "isNew": false
+      },
+      "home": {
+        "id": "home",
+        "kind": "screen",
+        "title": "Home screen",
+        "text": "Main canvas view",
+        "items": [
+          {
+            "k": "Route",
+            "v": "/"
+          }
+        ],
+        "state": "building",
+        "owner": "w1",
+        "by": "lead",
+        "at": 1767200006700,
+        "isNew": false,
+        "x": 320,
+        "y": 120
+      },
+      "api": {
+        "id": "api",
+        "kind": "service",
+        "title": "Local API",
+        "text": "Local gateway API endpoints",
+        "items": [
+          {
+            "k": "Docs",
+            "v": "Local",
+            "link": "https://example.org/docs"
+          }
+        ],
+        "state": "planned",
+        "owner": "w2",
+        "by": "lead",
+        "at": 1767200006700,
+        "isNew": false
+      },
+      "store": {
+        "id": "store",
+        "kind": "data",
+        "title": "Journal store",
+        "text": "Append-only log",
+        "items": [],
+        "state": "planned",
+        "owner": "w2",
+        "by": "lead",
+        "at": 1767200006700,
+        "isNew": false
+      },
+      "sync": {
+        "id": "sync",
+        "kind": "flow",
+        "title": "Round flow",
+        "text": "Build and check",
+        "items": [],
+        "state": "planned",
+        "owner": "w1",
+        "by": "lead",
+        "at": 1767200006700,
+        "isNew": false
+      },
+      "cost": {
+        "id": "cost",
+        "kind": "money",
+        "title": "Budget cap",
+        "text": "$0 local only",
+        "items": [],
+        "state": "planned",
+        "owner": "lead",
+        "by": "lead",
+        "at": 1767200006700,
+        "isNew": false
+      },
+      "lib": {
+        "id": "lib",
+        "kind": "reuse",
+        "title": "Tiny router",
+        "text": "MIT licensed helper",
+        "items": [
+          {
+            "k": "Licence",
+            "v": "MIT",
+            "link": "https://example.org/router"
+          }
+        ],
+        "state": "planned",
+        "owner": "w1",
+        "by": "lead",
+        "at": 1767200006700,
+        "isNew": false
+      },
+      "sec": {
+        "id": "sec",
+        "kind": "risk",
+        "title": "Sandbox isolation",
+        "text": "No external network",
+        "items": [],
+        "state": "planned",
+        "owner": "lead",
+        "by": "lead",
+        "at": 1767200006700,
+        "isNew": false
+      },
+      "deploy": {
+        "id": "deploy",
+        "kind": "needs-you",
+        "title": "Publish app",
+        "text": "Owner approval required",
+        "items": [],
+        "state": "needs-you",
+        "owner": "owner",
+        "by": "lead",
+        "at": 1767200006700,
+        "isNew": false
+      },
+      "area-scout": {
+        "id": "area-scout",
+        "kind": "person",
+        "title": "Haiku",
+        "text": "Scout repos",
+        "items": [],
+        "state": "planned",
+        "owner": "scout",
+        "by": "lead",
+        "at": 1767200006700,
+        "isNew": false
+      },
+      "cache": {
+        "id": "cache",
+        "kind": "data",
+        "title": "In-memory cache",
+        "text": "Fast lookup",
+        "items": [],
+        "state": "planned",
+        "owner": "w2",
+        "by": "lead",
+        "at": 1767200013600,
+        "isNew": true,
+        "why": "Avoid repeated reads"
+      },
+      "wish-c2": {
+        "id": "wish-c2",
+        "kind": "flow",
+        "title": "Screen work",
+        "text": "Screen work",
+        "items": [],
+        "state": "planned",
+        "owner": "lead",
+        "by": "owner",
+        "at": 1767200021700,
+        "isNew": true
+      },
+      "wish-c3": {
+        "id": "wish-c3",
+        "kind": "flow",
+        "title": "Dropped idea",
+        "text": "Dropped idea",
+        "items": [],
+        "state": "dropped",
+        "owner": "lead",
+        "by": "owner",
+        "at": 1767200022100,
+        "isNew": true
+      }
+    },
+    "edges": {
+      "e1": {
+        "id": "e1",
+        "from": "goal",
+        "to": "home",
+        "label": "shows"
+      },
+      "e2": {
+        "id": "e2",
+        "from": "home",
+        "to": "api",
+        "label": "calls"
+      },
+      "e3": {
+        "id": "e3",
+        "from": "api",
+        "to": "store",
+        "label": "writes"
+      },
+      "e4": {
+        "id": "e4",
+        "from": "sync",
+        "to": "lib",
+        "label": "uses"
+      },
+      "e5": {
+        "id": "e5",
+        "from": "sec",
+        "to": "deploy",
+        "label": "gates"
+      }
+    },
+    "questions": {
+      "q1": {
+        "id": "q1",
+        "text": "Which theme?",
+        "suggest": "Dark",
+        "answer": "Midnight"
+      },
+      "q2": {
+        "id": "q2",
+        "text": "Keep local?",
+        "suggest": "Yes",
+        "answer": "Yes"
+      }
+    }
+  },
+  "sinceYouLeft": {
+    "text": "Done: Goal works. Next: Screen work. Spent: 10% of busiest limit. Needs you: Publish app.",
+    "reports": []
+  },
+  "rev": "75",
+  "room": {
+    "id": "324a09e865",
+    "title": "Contract Room",
+    "goal": "Build a full room plan",
+    "style": "",
+    "project": "repo",
+    "projectId": "p1",
+    "state": "running",
+    "round": 2,
+    "startedAt": 1767200000200,
+    "updatedAt": 1767200034400,
+    "keepAwake": {
+      "active": true,
+      "by": "caffeinate -s",
+      "why": "Running after Go",
+      "since": 1767200009400
+    },
+    "budget": {
+      "usedPercent": 10,
+      "stopAt": 95,
+      "accounts": [
+        {
+          "id": "claude",
+          "tool": "claude",
+          "label": "default login",
+          "windows": [
+            {
+              "name": "5h",
+              "used": 10
+            }
+          ],
+          "state": "free"
+        }
+      ]
+    },
+    "members": [
+      {
+        "id": "lead",
+        "role": "lead",
+        "name": "Opus",
+        "harness": "claude",
+        "model": "opus",
+        "job": "Plan and judge",
+        "where": "mac",
+        "state": "idle"
+      },
+      {
+        "id": "scout",
+        "role": "scout",
+        "name": "Haiku",
+        "harness": "claude",
+        "model": "haiku",
+        "job": "Scout repos",
+        "where": "mac",
+        "state": "idle"
+      },
+      {
+        "id": "w1",
+        "role": "worker",
+        "name": "Sonnet",
+        "harness": "claude",
+        "model": "sonnet",
+        "job": "Build UI",
+        "where": "mac",
+        "state": "idle"
+      },
+      {
+        "id": "w2",
+        "role": "worker",
+        "name": "Luna",
+        "harness": "claude",
+        "model": "sonnet",
+        "job": "Build API",
+        "where": "mac",
+        "state": "idle"
+      },
+      {
+        "id": "customer",
+        "role": "customer",
+        "name": "Customer",
+        "job": "Try the result",
+        "harness": "claude",
+        "model": "opus",
+        "where": "mac",
+        "state": "idle"
+      },
+      {
+        "id": "owner",
+        "role": "owner",
+        "name": "You",
+        "harness": "",
+        "model": "",
+        "job": "Says when we are done",
+        "state": "idle"
+      }
+    ],
+    "rules": {
+      "skills": [],
+      "always": [],
+      "maxWorkers": 4,
+      "newFeatures": "ask"
+    },
+    "push": false,
+    "useAllAccounts": false,
+    "allowCodexWorkers": false,
+    "check": null,
+    "counts": {
+      "ideas": 1,
+      "results": 1,
+      "unread": 0
+    }
+  },
+  "messages": [
+    {
+      "id": "m-d10f1264981a",
+      "at": 1767200000300,
+      "round": 0,
+      "from": "system",
+      "kind": "system",
+      "text": "This project has no test I can run, so rounds are judged by opinion only."
+    },
+    {
+      "id": "m-ed3d1ca1ed1a",
+      "at": 1767200000800,
+      "round": 0,
+      "from": "owner",
+      "kind": "say",
+      "text": "Build a full room plan"
+    },
+    {
+      "id": "m-1488a188f915",
+      "at": 1767200003700,
+      "round": 0,
+      "from": "scout",
+      "kind": "find",
+      "text": "Found one",
+      "attachments": [
+        {
+          "kind": "link",
+          "title": "lib (MIT)",
+          "ref": "https://github.com/a/lib"
+        }
+      ]
+    },
+    {
+      "id": "m-7722ae8f5b13",
+      "at": 1767200006800,
+      "round": 0,
+      "from": "lead",
+      "kind": "plan",
+      "text": "Full plan ready for review."
+    },
+    {
+      "id": "m-feecd3b88f9a",
+      "at": 1767200011300,
+      "round": 1,
+      "from": "scout",
+      "kind": "find",
+      "text": "Found one",
+      "attachments": [
+        {
+          "kind": "link",
+          "title": "lib (MIT)",
+          "ref": "https://github.com/a/lib"
+        }
+      ]
+    },
+    {
+      "id": "m-d8b78cc42230",
+      "at": 1767200013500,
+      "round": 1,
+      "from": "lead",
+      "kind": "plan",
+      "text": "Building goal and adding cache node."
+    },
+    {
+      "id": "m-e2b36829cf70",
+      "at": 1767200013700,
+      "round": 1,
+      "from": "lead",
+      "kind": "plan",
+      "text": "In-memory cache — Avoid repeated reads"
+    },
+    {
+      "id": "m-b1f12790ae6d",
+      "at": 1767200017500,
+      "round": 1,
+      "from": "w1",
+      "kind": "say",
+      "text": "did it"
+    },
+    {
+      "id": "m-2a935a37ddbc",
+      "at": 1767200020800,
+      "round": 1,
+      "from": "lead",
+      "kind": "result",
+      "text": "Works well"
+    },
+    {
+      "id": "m-8059f5996045",
+      "at": 1767200023300,
+      "round": 1,
+      "from": "system",
+      "kind": "result",
+      "text": "Kept: Goal works",
+      "attachments": [
+        {
+          "kind": "diff",
+          "title": "1 file changed, 1 insertion(+)",
+          "ref": "f-1316c81351f60140.diff"
+        }
+      ]
+    },
+    {
+      "id": "m-a8664749c41f",
+      "at": 1767200028300,
+      "round": 2,
+      "from": "scout",
+      "kind": "find",
+      "text": "Found one",
+      "attachments": [
+        {
+          "kind": "link",
+          "title": "lib (MIT)",
+          "ref": "https://github.com/a/lib"
+        }
+      ]
+    },
+    {
+      "id": "m-6c28fbfadfc6",
+      "at": 1767200032100,
+      "round": 2,
+      "from": "lead",
+      "kind": "plan",
+      "text": "Building screen node."
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t1-1",
+      "round": 1,
+      "title": "Implement goal",
+      "card": "c1",
+      "member": "w1",
+      "state": "done",
+      "startedAt": 1767200016500,
+      "doneAt": 1767200023100
+    },
+    {
+      "id": "t2-1",
+      "round": 2,
+      "title": "Build home screen",
+      "card": "c2",
+      "member": "w1",
+      "state": "next",
+      "startedAt": 1767200033300
+    }
+  ],
+  "ideas": [
+    {
+      "id": "i0-scout-1",
+      "at": 1767200003800,
+      "from": "scout",
+      "title": "Dots",
+      "why": "cool",
+      "state": "new"
+    }
+  ],
+  "results": [
+    {
+      "id": "r1",
+      "at": 1767200023200,
+      "round": 1,
+      "title": "Goal works",
+      "note": "Works well",
+      "proof": "Only the judge's opinion, no test ran: checked (1 file changed, 1 insertion(+))"
+    }
+  ],
+  "reused": [
+    {
+      "name": "lib",
+      "url": "https://github.com/a/lib",
+      "licence": "MIT",
+      "what": "curve"
+    }
+  ],
+  "cards": [
+    {
+      "id": "c2",
+      "at": 1767200021600,
+      "from": "owner",
+      "words": "Screen work",
+      "title": "Screen work",
+      "column": "now",
+      "order": 2,
+      "taskIds": [
+        "t2-1"
+      ],
+      "node": "home"
+    },
+    {
+      "id": "c1",
+      "at": 1767200009000,
+      "from": "owner",
+      "words": "Build a full room plan",
+      "title": "Build a full room plan",
+      "column": "done",
+      "order": 1,
+      "taskIds": [
+        "t1-1"
+      ],
+      "node": "goal",
+      "proof": "Only the judge's opinion, no test ran: shown",
+      "doneAt": 1767200023400
+    }
+  ]
+}
